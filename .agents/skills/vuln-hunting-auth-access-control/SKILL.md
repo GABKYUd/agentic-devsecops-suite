@@ -20,6 +20,7 @@ This skill guides deep inspection of authorization logic, token lifecycle, and o
 | `oauth` | OAuth 2.0 / OIDC Implementation Flaws | CWE-287 | T1556 | Missing `state` param (CSRF), redirect URI manipulation |
 | `jwt` | JSON Web Token (JWT) Misconfigurations | CWE-347 | T1556 | `alg: none`, lack of signature verification, weak shared secrets |
 | `mass_assignment` | Mass Assignment / Broken Property Auth (BOPLA) | CWE-915 | T1078 | Binding raw `req.body` to ORM models allowing role escalation |
+| `host_credential_tampering` | Host/DB-Level Credential Tampering | CWE-345 / CWE-284 | T1098 / T1556 | Direct VPS/DB `UPDATE users SET password/role` bypassing API authz |
 
 ---
 
@@ -59,11 +60,19 @@ This skill guides deep inspection of authorization logic, token lifecycle, and o
 ### 2.4 OAuth 2.0 State Verification
 - Ensure the `state` parameter is cryptographically generated, stored in a signed cookie or session, and verified upon callback to prevent login CSRF.
 
+### 2.5 Host-Boundary & Credential-Row Integrity Defense (VPS / Self-Hosted DB)
+- Check whether the app runtime DB user has `UPDATE` permission on `users.password`, `users.role`, or `users.two_factor_secret` — or if a local SQLite/Postgres store accepts direct row edits without cryptographic verification.
+- **Remediation Pattern:**
+  1. Offload authentication to an external OIDC IdP (`RS256`/`EdDSA` public-key verification) or split PostgreSQL roles (`REVOKE UPDATE (password, role, two_factor_secret, two_factor_enabled, credential_seal) ON users FROM app_runtime`).
+  2. Seal user rows with an asymmetric **Ed25519** signature (private key held off-host/KMS; app VPS holds only `CREDENTIAL_SEAL_PUBLIC_KEY`) over `(id, role, password, two_factor_enabled, two_factor_secret, credential_updated_at)` and reject mismatched or `NULL` seals on every password & WebAuthn login (`403 CREDENTIAL_TAMPERING_DETECTED`).
+  3. Enforce `0600` permissions on SQLite files, append-only external WORM audit logs, and hardware TEEs (AMD SEV-SNP / Intel TDX / AWS Nitro Enclaves) when defending against a hostile VPS root operator.
+
 ---
 
 ## 3. Benign Staging Validation Probes
 - **IDOR Dual-Account Test:** Authenticate as User A, retrieve a resource ID. Authenticate as User B, request User A's resource ID. If status is 200, IDOR is confirmed.
 - **Mass Assignment Test:** Send unexpected field `{"role": "admin"}` in a user profile update request and observe if the field persists in the database response.
+- **Credential-Row Tamper Test:** In a staging/in-memory DB, simulate a direct host `UPDATE users SET password = <hash>` or `SET role = 'Admin'` or `SET credential_seal = NULL` and confirm login rejects with `403 CREDENTIAL_TAMPERING_DETECTED` and emits a `CRITICAL` audit event.
 
 ---
 

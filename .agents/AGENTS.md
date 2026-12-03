@@ -499,3 +499,13 @@ This addendum doesn't replace the Vector Discovery → Closure Reasoning framewo
 - Section 3 (D3FEND) standardizes the language used in Step 4/5 (closure and standing detection).
 - Section 4 (supply chain) deepens Addendum 2 §1.1/1.6 rather than replacing it.
 - Section 5 deepens the root-cause table in Addendum 2 §2 Step 3 with a few classes not yet covered there.
+
+---
+
+### 7. Host-Boundary & Credential-Tampering Architecture (`MITRE ATT&CK T1098` / `T1556`)
+
+- **Explicit Host Trust Boundary:** Never claim software checks on a single VPS stop a root attacker with direct DB/memory access on that same host. Explicitly separate host-compromise mitigation from app-layer authz.
+- **Required Architectural Controls for Self-Hosted Credential Stores:**
+  1. **Split Identity / DB Privileges:** Prefer external OIDC IdPs (public-key JWT verification only) or separate Postgres roles where the app runtime has `REVOKE UPDATE (password, role, two_factor_secret, two_factor_enabled, credential_seal) ON users`.
+  2. **Cryptographic Credential Row Sealing:** Protect `users` rows with an asymmetric **Ed25519** (public-key-only verification on the app VPS; private key off-host/KMS) or separated-key HMAC seal over `(id, role, password, two_factor_enabled, two_factor_secret, credential_updated_at)`. Verify on every login (password + WebAuthn), reject tampered or `NULL` seals with a `CRITICAL` SOC alert, and emit out-of-band notifications on legitimate password changes.
+  3. **Host Hygiene & Hardware Escalation Path:** Enforce `0600` DB file permissions, SSH-less immutable deployments, external WORM audit logs, and hardware TEEs (AMD SEV-SNP / Intel TDX / AWS Nitro Enclaves) when the threat model includes a hostile VPS root administrator.

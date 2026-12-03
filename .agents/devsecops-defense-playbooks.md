@@ -164,3 +164,32 @@ A practical adoption order, mapped to what's already in the companion docs:
   revised on their own schedule) and suggest verifying against the source link.
 - As with the other companion files: reason about detection and defense, don't
   generate operational attack content.
+
+---
+
+## 6. Host-Boundary & Credential Integrity Defense (`T1098` / `T1556` / `T1552`)
+
+When an application and its authentication database share a single VPS, root/admin
+compromise of that host sits *inside* the trust boundary: an attacker on the host can
+directly run `UPDATE users SET password = ...`, elevate `role`, or disable 2FA without
+ever touching the HTTP API. Never assume application-layer route guards protect against
+host-level credential tampering. Apply layered trust-boundary separation:
+
+1. **Off-Host IdP or Split Database Privileges (Primary Fix):** Prefer external OIDC
+   identity providers (Auth0, Keycloak on an isolated node, Entra ID, Cognito) where the
+   app VPS only validates asymmetric `RS256`/`EdDSA` public keys. When self-hosting
+   PostgreSQL, revoke direct `UPDATE` rights on credential columns (`password`, `role`,
+   `two_factor_secret`, `two_factor_enabled`, `credential_seal`) from the runtime DB role
+   and isolate credential writes behind a dedicated privileged auth service.
+2. **Cryptographic Credential Row Sealing (Tamper Detection & Rejection):** Seal every
+   user row over `(id, role, password, two_factor_enabled, two_factor_secret, updated_at)`
+   using asymmetric **Ed25519** (private signing key held off-host/KMS; VPS holds only the
+   public verify key) or a separated HKDF-derived `CREDENTIAL_SEAL_KEY`. Verify the seal
+   on every password and Passkey/WebAuthn login, hard-reject mismatches or cleared `NULL`
+   seals (`CREDENTIAL_TAMPERING_DETECTED`), and fire a `CRITICAL` SOC + out-of-band alert.
+3. **Eliminate Standing Host Access & Enforce File Hygiene:** SSH-less immutable hosts,
+   non-root execution, `0600` permissions on local DB files, external WORM audit shipping,
+   and hardware FIDO2/Passkey MFA.
+4. **Confidential Computing (Hostile-Root Threat Model):** If defending even against the
+   VPS root operator/hypervisor, run auth inside hardware-attested TEEs (AMD SEV-SNP,
+   Intel TDX, AWS Nitro Enclaves) where KMS releases keys only to attested image hashes.
