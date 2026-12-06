@@ -275,6 +275,24 @@ When performing complex purple-team simulations involving Active Directory, inte
 
 ---
 
+## ✅ Level 3.0 Live Verification Commands
+
+Run deterministic self-checks and live Level 3.0 gates locally or in CI:
+
+```bash
+npm test                  # 47-check skill validity, L1-L7 Red/Green, L3 SIEM replay & 11-tool MCP suite
+npm run redteam           # 20-scenario live AI/MCP adversarial eval (ASR = 0%, live MCP SHA-256 pinning)
+npm run verify:k8s        # Live kind/lab Kubernetes CEL ValidatingAdmissionPolicy, PSA restricted & RBAC gate
+npm run verify:supply-chain # Live Syft CycloneDX SBOM + Trivy IaC/FS + Cosign sign/verify & tamper rejection
+npm run verify:semgrep    # Live native/WSL2 Semgrep rulepack --validate + Red/Green SARIF 2.1.0 gate
+npm run verify:cspm       # Live Trivy Terraform HCL Red/Green + Cloud/Edge CSPM policy evaluation
+npm run verify:siem       # Live closed-loop HTTP DAST -> Sentinel SIEM / Sigma detection replay (6/6, 0% FP)
+npm run self-audit        # Read-only L1-L7, Supply-Chain & AI/MCP self-audit
+npm run assess            # Full 6-pillar Enterprise Maturity & Fleet KPI assessment
+```
+
+---
+
 ## 📜 License & Attribution
 
 This project is licensed under the **MIT License** — you are free to modify, distribute, and embed this template into personal, open-source, or commercial projects.

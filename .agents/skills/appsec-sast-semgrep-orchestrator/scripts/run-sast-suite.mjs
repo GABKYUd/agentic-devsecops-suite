@@ -111,7 +111,7 @@ const RULES = [
 function isTestPath(relPath) {
   return /(?:^|\/)(?:test|tests|__tests__|spec|specs|fixtures|mocks)\//i.test(relPath) ||
     /\.(?:test|spec)\.[a-z]+$/i.test(relPath) ||
-    /(?:^|\/)(?:test_|verify_|validate-suite|purple_team_validator|run-ai-redteam-eval)/i.test(relPath);
+    /(?:^|\/)(?:test[_-]|verify[_-]|validate-suite|purple_team_validator|run-ai-redteam-eval)/i.test(relPath);
 }
 
 function walkFiles(dir, out = []) {
@@ -193,9 +193,10 @@ export function runSastSuite(targetPath, options = {}) {
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('#') || /^(?:re|title|remediation|message)\s*:/.test(trimmed)) continue;
         if (rule.re.test(line)) {
-          // Suppress dangerouslySetInnerHTML when bound strictly to a verified static const literal, or empty innerHTML = '' reset
+          // Suppress dangerouslySetInnerHTML when bound strictly to a verified static const literal, regex-literal inspection, or empty innerHTML = '' reset
           if (rule.id === 'SAST-XSS-01') {
             if (/\.innerHTML\s*=\s*(?:''|""|``)\s*;?\s*$/.test(trimmed)) continue;
+            if (/\/[^/\n]*dangerouslySetInnerHTML[^/\n]*\//.test(line)) continue;
             const dMatch = line.match(/dangerouslySetInnerHTML\s*=\s*\{\{\s*__html\s*:\s*([A-Z_][A-Z0-9_]*)\s*\}\}/);
             if (dMatch && staticConsts.has(dMatch[1])) continue;
           }

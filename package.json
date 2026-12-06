@@ -1,6 +1,6 @@
 {
   "name": "agentic-devsecops-suite",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Enterprise L5-L6 Purple-Team Engineering, L1-L7 Container/K8s Hardening, Supply-Chain/SBOM, Cloud/Edge IaC & AI/MCP SecOps Framework (17 Skills, 11 MCP Tools, 36 Vulnerability Classes)",
   "main": ".agents/mcp/server.js",
   "bin": {
@@ -10,6 +10,11 @@
     "start": "node .agents/mcp/server.js",
     "test": "node .agents/skills/container-k8s-hardening/scripts/validate-suite.mjs",
     "redteam": "node .agents/skills/ai-llm-redteam-and-mcp-proxy/scripts/run-ai-redteam-eval.mjs",
+    "verify:k8s": "node .agents/skills/container-k8s-hardening/scripts/verify-k8s-live.mjs",
+    "verify:supply-chain": "node .agents/skills/supply-chain-sbom-governance/scripts/verify-supply-chain-live.mjs .",
+    "verify:semgrep": "node .agents/skills/appsec-sast-semgrep-orchestrator/scripts/verify-sast-semgrep-live.mjs",
+    "verify:cspm": "node .agents/skills/cloud-iac-iam-hardening/scripts/verify-cloud-cspm-live.mjs",
+    "verify:siem": "node .agents/skills/incident-response-playbooks/scripts/verify-purple-siem-live.mjs",
     "self-audit": "node .agents/skills/container-k8s-hardening/scripts/audit-l1-l7.mjs . && node .agents/skills/supply-chain-sbom-governance/scripts/audit-supply-chain.mjs . && node .agents/skills/ai-llm-secops-guardrails/scripts/audit-ai-secops.mjs .",
     "assess": "node .agents/skills/devsecops-compliance-maturity-assessor/scripts/assess-enterprise-maturity.mjs ."
   },

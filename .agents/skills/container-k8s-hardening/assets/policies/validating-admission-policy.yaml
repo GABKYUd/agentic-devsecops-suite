@@ -23,13 +23,18 @@ spec:
   validations:
     - expression: >-
         object.kind != 'Pod' || (
-          !has(object.spec.hostNetwork) || !object.spec.hostNetwork
-        ) && (
-          !has(object.spec.hostPID) || !object.spec.hostPID
-        ) && (
-          !has(object.spec.hostIPC) || !object.spec.hostIPC
+          (!has(object.spec.hostNetwork) || !object.spec.hostNetwork) &&
+          (!has(object.spec.hostPID) || !object.spec.hostPID) &&
+          (!has(object.spec.hostIPC) || !object.spec.hostIPC)
         )
       message: "K8S-L4-02: hostNetwork, hostPID, and hostIPC are prohibited on workload pods."
+    - expression: >-
+        !(object.kind in ['Deployment', 'DaemonSet', 'StatefulSet']) || (
+          (!has(object.spec.template.spec.hostNetwork) || !object.spec.template.spec.hostNetwork) &&
+          (!has(object.spec.template.spec.hostPID) || !object.spec.template.spec.hostPID) &&
+          (!has(object.spec.template.spec.hostIPC) || !object.spec.template.spec.hostIPC)
+        )
+      message: "K8S-L4-02: hostNetwork, hostPID, and hostIPC are prohibited on workload controllers."
     - expression: >-
         object.kind != 'Pod' || object.spec.containers.all(c,
           c.image.contains('@sha256:') &&
@@ -38,7 +43,16 @@ spec:
           c.securityContext.allowPrivilegeEscalation == false &&
           (!has(c.securityContext.privileged) || !c.securityContext.privileged)
         )
-      message: "K8S-L1-02/L4-01: All containers must use @sha256 digest-pinned images and allowPrivilegeEscalation: false."
+      message: "K8S-L1-02/L4-01: All pod containers must use @sha256 digest-pinned images and allowPrivilegeEscalation: false."
+    - expression: >-
+        !(object.kind in ['Deployment', 'DaemonSet', 'StatefulSet']) || object.spec.template.spec.containers.all(c,
+          c.image.contains('@sha256:') &&
+          has(c.securityContext) &&
+          has(c.securityContext.allowPrivilegeEscalation) &&
+          c.securityContext.allowPrivilegeEscalation == false &&
+          (!has(c.securityContext.privileged) || !c.securityContext.privileged)
+        )
+      message: "K8S-L1-02/L4-01: All controller containers must use @sha256 digest-pinned images and allowPrivilegeEscalation: false."
     - expression: >-
         object.kind != 'Ingress' || (
           (!has(object.spec.ingressClassName) || object.spec.ingressClassName != 'nginx')

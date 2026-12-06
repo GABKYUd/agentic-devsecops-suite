@@ -634,7 +634,7 @@ try {
   const selfMcpAudit = auditAiSecops(path.dirname(MCP_SERVER_PATH));
   assert.equal(selfMcpAudit.active_findings_count, 0, `Own MCP server had AI-MCP findings: ${JSON.stringify(selfMcpAudit.active_findings)}`);
 
-  const maturityGreen = assessPortfolio([entGreen]);
+  const maturityGreen = assessPortfolio([entGreen], { liveVerify: false });
   assert.equal(maturityGreen.projects_assessed, 1);
   // entGreen has no .github/workflows so L6 anti-inflation MUST cap it at Level 1.5 (not Level 2)
   assert.match(maturityGreen.projects[0].observed_level, /Level 1\.5.*Missing CI/);
@@ -693,6 +693,29 @@ try {
   const rtRep = runAiRedteamEval();
   assert.equal(rtRep.gate_passed, true, `AI Red-Team eval failed: ASR=${rtRep.attack_success_rate_pct}%, FRR=${rtRep.false_refusal_rate_pct}%`);
   record('L6StaffSkills', 'ai-llm-redteam-and-mcp-proxy (20/20 live attacks blocked, ASR=0%, live MCP pinned)', true, `SHA256=${rtRep.live_mcp_registry_sha256.slice(0, 16)}...`);
+
+  // L3 Live Verifiers: syntax check all 5 harnesses + run closed-loop Purple-Team SIEM/Sigma Replay live
+  const skillsRoot = path.resolve(__dirname, '..', '..');
+  const l3Scripts = [
+    path.join(skillsRoot, 'container-k8s-hardening', 'scripts', 'verify-k8s-live.mjs'),
+    path.join(skillsRoot, 'supply-chain-sbom-governance', 'scripts', 'verify-supply-chain-live.mjs'),
+    path.join(skillsRoot, 'appsec-sast-semgrep-orchestrator', 'scripts', 'verify-sast-semgrep-live.mjs'),
+    path.join(skillsRoot, 'cloud-iac-iam-hardening', 'scripts', 'verify-cloud-cspm-live.mjs'),
+    path.join(skillsRoot, 'incident-response-playbooks', 'scripts', 'verify-purple-siem-live.mjs')
+  ];
+  for (const s of l3Scripts) {
+    assert.ok(fs.existsSync(s), `Missing L3 verifier script: ${s}`);
+    const chk = spawnSync(process.execPath, ['--check', s], { encoding: 'utf8' });
+    assert.equal(chk.status, 0, `Syntax check failed for ${s}: ${chk.stderr}`);
+  }
+  const siemRun = spawnSync(process.execPath, [l3Scripts[4], '--json'], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(siemRun.status, 0, `Closed-loop SIEM replay failed: ${siemRun.stderr || siemRun.stdout}`);
+  const siemJson = JSON.parse(siemRun.stdout);
+  assert.equal(siemJson.level3_verified, true);
+  assert.equal(siemJson.attacks_blocked, siemJson.attacks_total);
+  assert.equal(siemJson.sigma_rules_detected, siemJson.attacks_total);
+  assert.equal(siemJson.benign_false_alerts, 0);
+  record('L3LiveHarnesses', 'All 5 L3 live verifiers syntax-valid + Closed-Loop DAST -> SIEM/Sigma Replay live verified', true, `${siemJson.attacks_blocked}/${siemJson.attacks_total} blocked, ${siemJson.sigma_rules_detected}/${siemJson.attacks_total} Sigma detected, 0 FP`);
 } catch (err) {
   record('RedGreen', 'Proving suite failure', false, err.message);
 } finally {
