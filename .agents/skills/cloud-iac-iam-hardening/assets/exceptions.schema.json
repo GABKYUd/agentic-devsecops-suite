@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DevSecOps Time-Boxed Risk Exceptions",
+  "type": "object",
+  "required": ["version", "exceptions"],
+  "properties": {
+    "version": { "type": "string" },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["finding_id", "control", "owner", "justification", "compensating_control", "expiry_utc"],
+        "properties": {
+          "finding_id": { "type": "string", "minLength": 3 },
+          "control": { "type": "string", "minLength": 3 },
+          "owner": { "type": "string", "minLength": 2 },
+          "justification": { "type": "string", "minLength": 10 },
+          "compensating_control": { "type": "string", "minLength": 5 },
+          "expiry_utc": { "type": "string", "minLength": 10 }
+        }
+      }
+    }
+  }
+}

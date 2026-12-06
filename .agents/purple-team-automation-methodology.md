@@ -55,7 +55,7 @@ Before analyzing vulnerabilities, the agent builds a complete structural model o
 
 ## Phase 2: Autonomous Vulnerability Hunting
 
-The agent executes focused, modular inspections against the mapped attack surface, referencing the 20+ vulnerability classes detailed in [`purple-team-vuln-class-matrix.md`](purple-team-vuln-class-matrix.md):
+The agent executes focused, modular inspections against the mapped attack surface, referencing the 36 vulnerability classes detailed in [`purple-team-vuln-class-matrix.md`](./purple-team-vuln-class-matrix.md):
 
 ### 2.1 Code-Level Dataflow Tracing (SAST)
 - For every identified source (HTTP query, param, body, header):
@@ -99,8 +99,8 @@ To eliminate hallucinations, alert fatigue, and false positives, every finding m
    Is the affected asset and repository strictly within our first-party authorized scope?
    - Target Asset: [First-Party In-Scope Repository / Endpoint]
 
-6. [ ] EMPIRICAL REPRODUCIBILITY PATH:
-   Is there an exact, empirically validated step-by-step reproduction sequence? (For authorization checks like IDOR, ensure differential responses between tenants; an HTTP 200 alone does not prove flaw if data is public).
+6. [ ] REPRODUCIBILITY PATH:
+   Is there an exact, deterministic step-by-step reproduction sequence?
    - Repro Payload: [Benign verification probe]
 
 7. [ ] SEVERITY CALIBRATION (CVSS v3.1 / v4.0):

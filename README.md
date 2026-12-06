@@ -57,7 +57,9 @@ Developed at **KYO INC** during high-assurance application audits, this framewor
 | **Web Apps & REST/GraphQL APIs** | • `bug-hunting-recon-surface`<br>• `vuln-hunting-auth-access-control`<br>• `vuln-hunting-injection-rce` | Skip Active Directory & Cloud Infrastructure playbooks. |
 | **CI/CD & Supply Chain Security** | • `devsecops-pipeline-automation.md`<br>• `bug-bounty-validator-gate`<br>• `threat-intel-skills-distiller` | Skip application-specific routing heuristics. |
 | **SOC & Incident Response Readiness** | • `incident-response-playbooks`<br>• `detection-rules-starter-reference.md`<br>• `devsecops-defense-playbooks.md` | Skip static source code reconnaissance. |
-| **AI Assistants with MCP Support** | • `.agents/mcp/server.js`<br>• `devsecops-mcp-kb` | Run the MCP server to give your LLM live tool access to 20+ vulnerability classes. |
+| **AI Assistants with MCP Support** | • `.agents/mcp/server.js` (11 tools, 36 classes)<br>• `devsecops-mcp-kb`<br>• `ai-llm-secops-guardrails`<br>• `ai-llm-redteam-and-mcp-proxy` | Run the MCP server + 20-scenario live ASR=0% eval harness & capability-based MCP Policy Proxy (OAuth 2.1 + RFC 8707 + tool pinning). |
+| **Containers, Kubernetes (L1–L7) & Cloud/Edge IaC** | • `container-k8s-hardening`<br>• `cloud-iac-iam-hardening`<br>• `supply-chain-sbom-governance`<br>• `architecture-threat-modeling` | Enforce L1–L7 K8s/Docker/CI controls, CIDR-verified NetworkPolicies, CEL/Kyverno policies, Cloudflare Workers, Terraform IaC, CycloneDX 1.5 SBOMs & STRIDE/SAIF ADRs. |
+| **AppSec SAST & Enterprise Benchmarking** | • `appsec-sast-semgrep-orchestrator`<br>• `devsecops-compliance-maturity-assessor` | Run active-vs-test multi-language SAST with SARIF 2.1.0 export, custom 12-rule Semgrep pack, and Fleet KPI maturity scoring (NIST SSDF, OWASP SAMM, SLSA v1.0). |
 
 ---
 
@@ -84,32 +86,37 @@ agentic-devsecops-suite/
 ├── .agents/
 │   ├── AGENTS.md                              # Core threat modeling, MITRE ATT&CK & defensive rules
 │   ├── INDEX.md                               # Master reference sitemap & documentation index
-│   ├── purple-team-vuln-class-matrix.md       # Comprehensive 20+ vulnerability class purple matrix
+│   ├── purple-team-vuln-class-matrix.md       # Comprehensive 36 vulnerability class purple matrix (Web/API/K8s L1-L7/Cloud/AI/MCP)
 │   ├── purple-team-automation-methodology.md  # The 5-Phase operational methodology
-│   ├── devsecops-pipeline-automation.md       # GitHub Actions CI/CD security gate blueprints
+│   ├── container-k8s-hardening-playbook.md    # Indexed Container, Kubernetes (L1-L7), CI/CD & AI sandbox reference
+│   ├── kali-tools-defense-encyclopedia.md     # Kali-distilled SQLMap, Nuclei, Nikto/SecLists & Nmap defense reference
+│   ├── agentic-bug-hunter-defense.md          # Anti-ReAct, anti-steganography & parser hardening playbook
+│   ├── devsecops-pipeline-automation.md       # GitHub Actions CI/CD security gate blueprints & SARIF triage
 │   ├── devsecops-defense-playbooks.md         # Blue team defense & hardening guides
 │   ├── detection-rules-starter-reference.md   # Baseline Sigma detection rules
 │   ├── playbook-*.md                          # 7 Dedicated Incident Response Playbooks
-│   │   ├── playbook-ad-compromise-response.md
-│   │   ├── playbook-c2-beacon-response.md
-│   │   ├── playbook-cloud-credential-compromise.md
-│   │   ├── playbook-container-kubernetes-compromise.md
-│   │   ├── playbook-phishing-response.md
-│   │   ├── playbook-ransomware-response.md
-│   │   └── playbook-web-app-exploitation.md
 │   ├── mcp/
-│   │   └── server.js                          # DevSecOps Knowledge Base MCP Server
+│   │   └── server.js                          # 11-Tool, 36-Class DevSecOps MCP Server (Approval Token + Target Perimeter Guard)
 │   ├── mcp_config.json                        # Portable Model Context Protocol configuration
-│   └── skills/                                # Reusable Agent Skills (SKILL.md specs)
+│   └── skills/                                # 17 Validated, Executable Agent Skills (SKILL.md + scripts + assets + references)
 │       ├── bug-hunting-orchestrator/          # Master 5-phase orchestrator
-│       ├── bug-hunting-recon-surface/         # Route & entry point discovery
-│       ├── bug-bounty-validator-gate/         # 7-Question Gate triage filter
-│       ├── vuln-hunting-auth-access-control/  # IDOR, JWT, OAuth, Mass Assignment
-│       ├── vuln-hunting-injection-rce/        # SQLi, NoSQLi, Command Injection, SSTI
-│       ├── vuln-hunting-network-ssrf-logic/   # SSRF, Path Traversal, CORS, TOCTOU
-│       ├── threat-intel-skills-distiller/     # Ingest threat intel into Semgrep/Sigma
-│       ├── incident-response-playbooks/       # Operational triage workflows
-│       └── devsecops-mcp-kb/                  # MCP server interaction skill
+│       ├── bug-hunting-recon-surface/         # Route, K8s, Cloud & AI attack surface discovery
+│       ├── bug-bounty-validator-gate/         # 7-Question Gate triage filter & schema contracts
+│       ├── vuln-hunting-auth-access-control/  # IDOR, JWT, OAuth, Mass Assignment, K8s RBAC & credential sealing
+│       ├── vuln-hunting-injection-rce/        # SQLi, NoSQLi, CmdI, SSTI, Deserialization, XXE, Container/AI escape
+│       ├── vuln-hunting-network-ssrf-logic/   # SSRF, Path Traversal, CORS, TOCTOU, GraphQL, CI/CD & K8s NetPol
+│       ├── container-k8s-hardening/           # L1-L7 + AI K8s/Docker/CI auditor (CIDR math), CEL/Kyverno policies & validator
+│       ├── supply-chain-sbom-governance/      # Lockfile SRI, lifecycle hooks, git-history secrets, exceptions & CycloneDX 1.5 SBOM
+│       ├── appsec-sast-semgrep-orchestrator/  # Calibrated JS/TS/Py/C++ SAST, intra-file taint, SARIF 2.1.0 & Semgrep pack
+│       ├── ai-llm-secops-guardrails/          # OWASP LLM/Agentic ASI01-ASI06, Anthropic MCP OAuth 2.1, OpenAI Instruction Hierarchy
+│       ├── ai-llm-redteam-and-mcp-proxy/      # 20-scenario live ASR=0% eval harness & capability-based MCP runtime policy proxy
+│       ├── cloud-iac-iam-hardening/           # Cloudflare Workers (wrangler.jsonc), Terraform IAM/IMDSv2 & reusable SHA-pinned CI
+│       ├── architecture-threat-modeling/      # Auto STRIDE + MITRE ATLAS + Google SAIF Threat Model & Mermaid ADR generator
+│       ├── devsecops-compliance-maturity-assessor/ # Anti-inflation Fleet KPI & Enterprise Maturity Assessor (SSDF/SAMM/SLSA/CIS)
+│       ├── threat-intel-skills-distiller/     # 4-pillar CVE distiller (Semgrep, test, Sigma, K8s admission policy)
+│       ├── incident-response-playbooks/       # 7 self-contained 6-phase IR playbooks + K8s forensic NetworkPolicy containment
+│       └── devsecops-mcp-kb/                  # 11-tool MCP server interaction guide
+├── .github/workflows/ci.yml                   # SHA-pinned self-validation, Red/Green L1-L7 & AI ASR=0% CI gate
 ├── .gitattributes                             # Normalized LF line endings
 ├── .gitignore                                 # Clean exclusion rules
 ├── CONTRIBUTING.md                            # Open-source contribution guidelines

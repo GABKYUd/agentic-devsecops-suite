@@ -1,0 +1,116 @@
+# Central L6 Reusable DevSecOps Paved-Road Workflow (SLSA v1.0 L3 + SBOM + SARIF + Cosign)
+# Every external action is pinned to a full 40-char commit SHA. Replace placeholder SHAs with your org-verified commit SHAs on rollout.
+name: Reusable DevSecOps Paved Road (L1-L7 + Supply Chain)
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        type: string
+        default: "22"
+      build-image:
+        type: boolean
+        default: false
+      image-name:
+        type: string
+        default: ""
+      dockerfile-path:
+        type: string
+        default: "./Dockerfile"
+
+permissions:
+  contents: read
+
+jobs:
+  supply-chain-and-sast:
+    name: Supply Chain, SBOM, SAST & L1-L7 Policy Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout Repository (SHA-Pinned)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js (SHA-Pinned)
+        uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Deterministic Lockfile Install (Ignore Lifecycle Scripts)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts
+          fi
+
+      - name: Generate CycloneDX 1.5 SBOM
+        run: |
+          if [ -f package-lock.json ]; then
+            npm sbom --sbom-format=cyclonedx --omit=dev --package-lock-only > sbom.cdx.json
+          fi
+
+      - name: Trivy Repo & IaC Scan (SARIF 2.1.0, SHA-Pinned)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # verify latest digest before production
+        with:
+          scan-type: fs
+          scan-ref: "."
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Upload SARIF to GitHub Code Scanning (SHA-Pinned)
+        if: always()
+        uses: github/codeql-action/upload-sarif@2d92b76c45b91eb80fc44c74ce3fce0ee94e8f9d # verify latest digest
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: Upload CycloneDX SBOM Artifact (SHA-Pinned)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cyclonedx-sbom
+          path: sbom.cdx.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  build-sign-and-attest:
+    name: Build, Cosign Sign & SLSA v1.0 Provenance Attestation
+    if: ${{ inputs.build-image }}
+    needs: [supply-chain-and-sast]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout Repository (SHA-Pinned)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Build and Push Container Image by Digest (SHA-Pinned)
+        id: build
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8bbdd6debcef730109a75 # v6.9.0
+        with:
+          context: .
+          file: ${{ inputs.dockerfile-path }}
+          push: true
+          tags: ${{ inputs.image-name }}:${{ github.sha }}
+
+      - name: Install Cosign (SHA-Pinned)
+        uses: sigstore/cosign-installer@d7d6bc7722e3daa8354c50bcb52f4837da5e9b6a # v3.7.0
+
+      - name: Keyless Cosign Sign by Immutable Digest
+        env:
+          IMAGE_NAME: ${{ inputs.image-name }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+      - name: Attest SLSA v1.0 Build Provenance (SHA-Pinned)
+        uses: actions/attest-build-provenance@1c608d11d69870c2092266b3f9a6f3abbf17002c # v2.1.0
+        with:
+          subject-name: ${{ inputs.image-name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

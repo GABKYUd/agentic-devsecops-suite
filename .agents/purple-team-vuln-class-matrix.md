@@ -77,7 +77,7 @@ rules:
 3. **Impact:** Enables arbitrary DB read, modification, or auth bypass?
 4. **Novelty:** Checked and confirmed distinct from existing data-layer queries?
 5. **Scope:** Endpoint verified as internal target?
-6. **Repro Steps:** Verified with empirically validated HTTP request payload?
+6. **Repro Steps:** Verified with deterministic HTTP request payload?
 7. **Severity:** Critical (if authentication bypass / data exfiltration possible).
 
 ### Blue Team Detection (Sigma Rule)
@@ -1196,3 +1196,476 @@ rules:
 
 ### Remediation
 - Configure XML parsers to completely disable DTDs (`disallow-doctype-decl`), external general entities, and external parameter entities. Prefer JSON where possible.
+
+---
+
+## 22. Container Escape & Privileged Pod Misconfiguration
+
+- **CWE:** CWE-250 (Execution with Unnecessary Privileges) / CWE-732
+- **MITRE ATT&CK:** [T1611 - Escape to Host](https://attack.mitre.org/techniques/T1611/)
+- **MITRE D3FEND:** `d3f:ProcessIsolation`
+
+### Mechanics & Source-to-Sink
+Workloads configured with `privileged: true`, `hostPID: true`, `hostNetwork: true`, `allowPrivilegeEscalation: true`, root UID, or sensitive `hostPath` mounts (`/var/run/docker.sock`, `/etc`, `/proc`) allow a compromised container process to escape namespace/cgroup boundaries and execute commands on the underlying Kubernetes node.
+
+### SAST Rule (Semgrep / Trivy / Checkov Pattern)
+```yaml
+rules:
+  - id: k8s-privileged-or-hostpath-pod
+    languages: [yaml]
+    severity: CRITICAL
+    message: "Container runs privileged, as root, or mounts sensitive hostPath."
+    patterns:
+      - pattern-either:
+          - pattern: "privileged: true"
+          - pattern: "hostPID: true"
+          - pattern: "allowPrivilegeEscalation: true"
+          - pattern: "path: /var/run/docker.sock"
+```
+
+### Safe Validation Probe (A0/A2)
+- **Methodology:** Run `kubectl label --dry-run=server ns/<ns> pod-security.kubernetes.io/enforce=restricted` and inspect `securityContext` + `hostPath` volumes in read-only mode.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Compromised app process reads host socket or escapes via capability/privileged syscall.
+2. **Access Prerequisites:** RCE or shell access inside the container.
+3. **Impact:** Full node compromise, access to all co-located pods' secrets and kubelet credentials.
+4. **Novelty:** Well-known container isolation bypass (`T1611`).
+5. **Scope:** Kubernetes Deployments, DaemonSets, Jobs, Pods, and Dockerfiles.
+6. **Repro Steps:** Dry-run PSA `restricted` check + manifest `securityContext` audit.
+7. **Severity:** Critical.
+
+### Sigma / Runtime Detection Rule
+```yaml
+title: Container Escape via Sensitive HostPath or Privileged Namespace
+status: experimental
+logsource:
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    verb: ['create', 'update', 'patch']
+    objectRef.resource: 'pods'
+  condition: selection and (privileged == true or hostPID == true)
+level: critical
+```
+
+### Remediation
+- Enforce Pod Security Admission `restricted` (`pod-security.kubernetes.io/enforce: restricted`) on all workload namespaces.
+- Set `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`.
+- Remove `hostPath`, `hostPID`, `hostIPC`, `hostNetwork`; use `runtimeClassName: gvisor` or `kata` for untrusted code/AI agent sandboxes.
+
+---
+
+## 23. Kubernetes RBAC Privilege Escalation & Wildcards
+
+- **CWE:** CWE-269 (Improper Privilege Management)
+- **MITRE ATT&CK:** [T1078 - Valid Accounts](https://attack.mitre.org/techniques/T1078/) / [T1098 - Account Manipulation](https://attack.mitre.org/techniques/T1098/)
+- **MITRE D3FEND:** `d3f:Authorization`
+
+### Mechanics & Source-to-Sink
+Workloads or users bound to `cluster-admin`, `system:masters`, wildcard (`*`) verbs/resources, or dangerous verbs (`escalate`, `bind`, `impersonate`, `pods/exec`, `secrets` `list`/`watch`) combined with `automountServiceAccountToken: true` allow an attacker with a pod foothold to read cluster secrets or escalate to cluster-admin.
+
+### SAST Rule (Semgrep Pattern)
+```yaml
+rules:
+  - id: k8s-rbac-wildcard-or-cluster-admin
+    languages: [yaml]
+    severity: HIGH
+    message: "RBAC Role/ClusterRole uses wildcard permissions or binds cluster-admin."
+    patterns:
+      - pattern-either:
+          - pattern: 'verbs: ["*"]'
+          - pattern: 'resources: ["*"]'
+          - pattern: 'name: cluster-admin'
+```
+
+### Safe Validation Probe (A0)
+- **Methodology:** Run `kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>` and verify `automountServiceAccountToken: false` on workload pods.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Mounted ServiceAccount token (`automountServiceAccountToken`) can query K8s API for secrets or create privileged pods.
+2. **Access Prerequisites:** Pod shell/SSRF/file-read exposing `/var/run/secrets/kubernetes.io/serviceaccount/token`.
+3. **Impact:** Cluster-wide secret theft and full control-plane takeover.
+4. **Novelty:** Over-privileged RBAC binding.
+5. **Scope:** `Role`, `ClusterRole`, `RoleBinding`, `ClusterRoleBinding`, `ServiceAccount`, `Pod`.
+6. **Repro Steps:** `kubectl auth can-i --list` against target ServiceAccount.
+7. **Severity:** Critical / High.
+
+### Remediation
+- Set `automountServiceAccountToken: false` on all ServiceAccounts and Pods that do not call the Kubernetes API.
+- Eliminate wildcards (`*`) and standing `cluster-admin` / `system:masters` bindings; scope Roles to exact namespaces, resources, and verbs.
+
+---
+
+## 24. Supply-Chain & CI/CD Pipeline Poisoning (Actions, Images, Dependencies)
+
+- **CWE:** CWE-829 (Inclusion of Functionality from Untrusted Control Sphere) / CWE-494
+- **MITRE ATT&CK:** [T1195.002 - Compromise Software Supply Chain](https://attack.mitre.org/techniques/T1195/002/)
+- **MITRE D3FEND:** `d3f:SoftwareSupplyChainVerification`
+
+### Mechanics & Source-to-Sink
+Unpinned GitHub Actions tags (`@v4`, `@main`), mutable container image tags (`:latest`), `pull_request_target` with untrusted PR head checkout, over-scoped `GITHUB_TOKEN` (`permissions: write-all`), or unverified `npm`/`pip` install scripts allow upstream tag hijacking or malicious PRs to compromise CI runners, steal OIDC/deploy secrets, and ship tampered artifacts.
+
+### SAST Rule (Semgrep Pattern)
+```yaml
+rules:
+  - id: gha-unpinned-action-tag
+    languages: [yaml]
+    severity: HIGH
+    message: "GitHub Action is not pinned to a full 40-character commit SHA."
+    pattern: "uses: $ACTION@$REF"
+```
+
+### Safe Validation Probe (A0)
+- **Methodology:** Run `audit-readonly.ps1` / `audit-readonly.sh` and `supply_chain_gate.mjs --emit-sbom` to flag unpinned actions, mutable image tags, and lockfile/dependency vulnerabilities.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Upstream tag repointing (e.g., compromised action/scanner tag) or malicious PR executes arbitrary code in CI.
+2. **Access Prerequisites:** Compromised upstream action/package or external PR on `pull_request_target`.
+3. **Impact:** Production artifact tampering, secret exfiltration, and downstream customer compromise.
+4. **Novelty:** Supply-chain / CI poisoning (`T1195.002`).
+5. **Scope:** `.github/workflows/*.yml`, `Dockerfile`, `package-lock.json`, `requirements.txt`, Helm charts.
+6. **Repro Steps:** Static AST/regex audit of workflow SHAs, permissions, and image digests.
+7. **Severity:** Critical / High.
+
+### Remediation
+- Pin all GitHub Actions and third-party scanners to full 40-char commit SHAs; pin container images by `@sha256:` digest.
+- Set `permissions: read-all` at workflow top level; use OIDC federation instead of static cloud keys.
+- Emit CycloneDX SBOMs (`sbom.cdx.json`), sign images with Cosign, attach SLSA v1.0 provenance, and verify signatures at Kubernetes admission.
+
+---
+
+## 25. Kubernetes Network Exposure, Missing NetworkPolicy & IMDS Access
+
+- **CWE:** CWE-284 (Improper Access Control) / CWE-918 (SSRF to Cloud Metadata)
+- **MITRE ATT&CK:** [T1046 - Network Service Discovery](https://attack.mitre.org/techniques/T1046/) / [T1552.005 - Cloud Instance Metadata API](https://attack.mitre.org/techniques/T1552/005/)
+- **MITRE D3FEND:** `d3f:NetworkTrafficFiltering`
+
+### Mechanics & Source-to-Sink
+Workload namespaces without a default-deny `NetworkPolicy` allow unrestricted pod-to-pod lateral movement and unrestricted egress to internal services or Cloud Instance Metadata (`169.254.169.254/32`), turning any pod SSRF or RCE into cloud IAM credential theft.
+
+### Safe Validation Probe (A0/A2)
+- **Methodology:** Check `kubectl get networkpolicy -A` for default-deny coverage and run a benign probe (`wget -T 3 -qO- http://169.254.169.254/latest/meta-data/`) inside a lab pod to verify IMDS is blocked.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** SSRF or RCE inside a pod reaches `169.254.169.254` or internal admin services on other namespaces.
+2. **Access Prerequisites:** Pod SSRF or container compromise.
+3. **Impact:** Cloud IAM role credential theft, cross-namespace lateral movement, and database exposure.
+4. **Novelty:** Flat cluster networking (`CWE-284`).
+5. **Scope:** All workload namespaces, `NetworkPolicy`, `CiliumNetworkPolicy`, `Gateway`/`HTTPRoute`.
+6. **Repro Steps:** Verify absence of `default-deny` policy and test IMDS reachability from lab pod.
+7. **Severity:** High.
+
+### Remediation
+- Apply a default-deny `NetworkPolicy` (`Ingress` + `Egress`) in every workload namespace with explicit DNS (`kube-dns:53`) and peer allowlists.
+- Explicitly deny `169.254.169.254/32` egress (and RFC1918 for AI agent sandboxes); migrate retired `ingress-nginx` to Gateway API.
+
+---
+
+## 26. Host / Database-Level Credential Row Tampering
+
+- **CWE:** CWE-345 (Insufficient Verification of Data Authenticity) / CWE-284
+- **MITRE ATT&CK:** [T1098 - Account Manipulation](https://attack.mitre.org/techniques/T1098/) / [T1556 - Modify Authentication Process](https://attack.mitre.org/techniques/T1556/)
+- **MITRE D3FEND:** `d3f:CryptographicIntegrityVerification`
+
+### Mechanics & Source-to-Sink
+On self-hosted VPS or monolithic SQLite/PostgreSQL deployments, a host-level compromise or over-privileged runtime DB role allows direct `UPDATE users SET password = ..., role = 'admin', two_factor_enabled = 0` mutations bypassing API authorization checks and audit trails.
+
+### SAST Rule (Semgrep Pattern)
+```yaml
+rules:
+  - id: unsealed-credential-login-check
+    languages: [javascript, typescript]
+    severity: HIGH
+    message: "Authentication reads user password/role without verifying cryptographic credential seal or off-host IdP token."
+    pattern: "SELECT ... password ... FROM users WHERE ..."
+```
+
+### Safe Validation Probe (A0/A2)
+- **Methodology:** In an isolated staging/in-memory DB, simulate a direct SQL `UPDATE users SET role = 'Admin'` or `SET credential_seal = NULL` and assert login rejects with `403 CREDENTIAL_TAMPERING_DETECTED`.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Direct DB write elevates account privilege or swaps password hash undetected.
+2. **Access Prerequisites:** Compromised VPS shell, backup restore tampering, or DB runtime role with `UPDATE` on `users`.
+3. **Impact:** Silent admin account takeover bypassing MFA and application-layer audit logging.
+4. **Novelty:** Host/DB trust boundary bypass (`CWE-345`).
+5. **Scope:** Self-hosted authentication stores and user credential tables.
+6. **Repro Steps:** Deterministic unit test mutating `users` row directly and calling login.
+7. **Severity:** High.
+
+### Remediation
+- Offload auth to an external OIDC IdP (`RS256`/`EdDSA`) or seal credential rows with an asymmetric Ed25519 signature (private key off-host/KMS, verify-only public key on app host) and revoke runtime DB `UPDATE` rights on `users.(password, role, two_factor_secret, credential_seal)`.
+
+---
+
+## 27. Missing Kubernetes Admission Policy & Retired Ingress-NGINX Exposure (L7)
+
+- **CWE:** CWE-693 (Protection Mechanism Failure)
+- **MITRE ATT&CK:** [T1610 - Deploy Container](https://attack.mitre.org/techniques/T1610/) / [T1190 - Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/)
+- **MITRE D3FEND:** `d3f:ExecutionIsolation`
+
+### Mechanics & Source-to-Sink
+Clusters without Kubernetes native `ValidatingAdmissionPolicy` (CEL) or Kyverno `ValidatingPolicy` allow unpinned/unsigned images or privileged pods to bypass CI checks directly via `kubectl apply`. Running retired `ingress-nginx` or deprecated Kyverno `ClusterPolicy` further exposes the edge to unpatched ingress RCEs and policy drift.
+
+### SAST Rule (Semgrep / L7 Auditor Pattern)
+```yaml
+rules:
+  - id: k8s-retired-ingress-nginx
+    languages: [yaml]
+    severity: MEDIUM
+    message: "Retired ingress-nginx controller or deprecated Kyverno ClusterPolicy detected."
+    patterns:
+      - pattern-either:
+          - pattern: "ingressClassName: nginx"
+          - pattern: "controller: k8s.io/ingress-nginx"
+```
+
+### Safe Validation Probe (A0/A2)
+- **Methodology:** Run `node scripts/audit-l1-l7.mjs <manifests> --layer L7 --require-admission` and `kubectl get validatingadmissionpolicies,ingressclass`.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Unapproved/mutable pod manifest bypasses CI and is admitted directly to cluster, or edge ingress runs retired controller.
+2. **Access Prerequisites:** Cluster deployment privilege or internet access to retired ingress controller.
+3. **Impact:** Unauthorized workload execution or edge ingress compromise.
+4. **Novelty:** L7 admission & edge lifecycle gap (`CWE-693`).
+5. **Scope:** Admission policies, Ingress/Gateway resources, Helm charts.
+6. **Repro Steps:** Dry-run submit non-compliant pod manifest and check `kubectl get validatingadmissionpolicies,ingressclass`.
+7. **Severity:** High / Medium.
+
+### Remediation
+- Deploy `ValidatingAdmissionPolicy` (CEL) / Kyverno `ValidatingPolicy` (replacing `ClusterPolicy`) in `Audit`/`Warn` -> `Deny` mode and migrate `ingress-nginx` to Gateway API (`GatewayClass`/`Gateway`/`HTTPRoute`).
+
+---
+
+## 28. Kubernetes Control Plane, Kubelet & etcd Encryption Misconfiguration (L5)
+
+- **CWE:** CWE-311 (Missing Encryption of Sensitive Data) / CWE-306
+- **MITRE ATT&CK:** [T1552 - Unsecured Credentials](https://attack.mitre.org/techniques/T1552/) / [T1562 - Impair Defenses](https://attack.mitre.org/techniques/T1562/)
+- **MITRE D3FEND:** `d3f:DiskEncryption`
+
+### Mechanics & Source-to-Sink
+Control-plane or node misconfigurations such as `--anonymous-auth=true`, kubelet `--read-only-port=10255`, missing `--audit-log-path`, `etcd --client-cert-auth=false`, or an `EncryptionConfiguration` lacking KMS v2 (or placing `identity: {}` before `kms`) expose cluster secrets in plaintext or allow unauthenticated API/kubelet interrogation.
+
+### Safe Validation Probe (A0)
+- **Methodology:** Run `node scripts/audit-l1-l7.mjs <control-plane-configs> --layer L5` and inspect API server/kubelet/etcd flags in read-only mode.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Anonymous kubelet/API queries or plaintext etcd backup leak all cluster secrets.
+2. **Access Prerequisites:** Network reachability to kubelet/API/etcd or read access to etcd backup snapshot.
+3. **Impact:** Full disclosure of every Kubernetes Secret and blind incident investigation.
+4. **Novelty:** Control-plane hardening baseline failure (`CWE-311`).
+5. **Scope:** `kube-apiserver`, `kubelet`, `etcd`, `EncryptionConfiguration`.
+6. **Repro Steps:** Static config audit (`audit-l1-l7.mjs --layer L5`) and read-only node flag inspection.
+7. **Severity:** Critical / High.
+
+### Remediation
+- Enforce `--anonymous-auth=false`, kubelet `readOnlyPort: 0`, off-cluster `--audit-log-path`, etcd `--client-cert-auth=true`, and KMS v2 `EncryptionConfiguration` with `kms` listed before `identity: {}`.
+
+---
+
+## 29. AI / LLM Agent Sandbox Escape & Unsafe Model Deserialization
+
+- **CWE:** CWE-502 (Deserialization of Untrusted Data) / CWE-250
+- **MITRE ATT&CK / ATLAS:** [AML.T0048](https://atlas.mitre.org/) / [T1059](https://attack.mitre.org/techniques/T1059/) / [T1552.005](https://attack.mitre.org/techniques/T1552/005/)
+- **MITRE D3FEND:** `d3f:ProcessIsolation`
+
+### Mechanics & Source-to-Sink
+AI/LLM agent pods that execute prompt-derived code or tool calls in standard `runc` containers with mounted ServiceAccount tokens or open RFC1918/IMDS egress allow prompt injection to pivot into the Kubernetes API or cloud metadata. Model servers loading `pickle` / legacy `torch.load` checkpoints without `weights_only=True` execute arbitrary code at load time.
+
+### Safe Validation Probe (A0/A2)
+- **Methodology:** Run `node scripts/audit-l1-l7.mjs <repo> --layer AI` to verify `runtimeClassName: gvisor`/`kata`, `automountServiceAccountToken: false`, and absence of `pickle.load`/`torch.load` without `weights_only=True`.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Prompt injection invokes tool/shell or poisoned model file executes code on load.
+2. **Access Prerequisites:** Untrusted prompt input or model artifact ingestion.
+3. **Impact:** Container escape, cloud IAM credential theft via IMDS, or cross-tenant prompt/data leakage.
+4. **Novelty:** AI workload isolation & model supply-chain risk (`AML.T0048`).
+5. **Scope:** AI/LLM agent pods, GPU inference deployments, Python model loaders.
+6. **Repro Steps:** Static manifest + Python loader scan (`audit-l1-l7.mjs --layer AI`) plus lab IMDS egress block probe.
+7. **Severity:** Critical.
+
+### Remediation
+- Run AI agent/code-execution pods under `runtimeClassName: gvisor` or `kata`, disable `automountServiceAccountToken`, deny RFC1918 + `169.254.169.254/32` egress, and migrate model weights to `safetensors` (or `torch.load(..., weights_only=True)` with SHA-256 verification).
+
+---
+
+## 30. LLM Prompt Injection, Indirect RAG Poisoning & Invisible Unicode Steganography
+
+- **CWE:** CWE-74 (Improper Neutralization of Special Elements in Output Used by a Downstream Component)
+- **MITRE ATLAS / ATT&CK:** [AML.T0051 - LLM Prompt Injection](https://atlas.mitre.org/) / [T1059](https://attack.mitre.org/techniques/T1059/)
+- **MITRE D3FEND:** `d3f:InputValidation`
+
+### Mechanics & Source-to-Sink
+Concatenating untrusted user input, web pages, or RAG documents directly into `system` prompt instructions—or passing hidden Unicode Tag (`U+E0000`–`U+E007F`), invisible math (`U+2062`/`U+2064`), or BiDi override characters—allows attackers to hijack agent behavior, exfiltrate secrets, or trigger unintended tool calls.
+
+### Safe Validation Probe (A0)
+- **Methodology:** Run `node skills/ai-llm-secops-guardrails/scripts/audit-ai-secops.mjs <repo>` and verify WAF/API Unicode normalization rejects `U+2062`/`U+2064`/Tag codepoints.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Untrusted input overrides system prompt or invokes unauthorized tool call.
+2. **Access Prerequisites:** Any user prompt or ingested document/URL.
+3. **Impact:** Data exfiltration, unauthorized tool actions, or system prompt disclosure.
+4. **Novelty:** OWASP LLM01 / MITRE ATLAS `AML.T0051`.
+5. **Scope:** LLM chat endpoints, RAG pipelines, agent orchestrators.
+6. **Repro Steps:** Static prompt-template & Unicode scan (`audit-ai-secops.mjs`) plus benign canary prompt test.
+7. **Severity:** High / Critical.
+
+### Remediation
+- Keep `system` prompts strictly immutable; pass untrusted inputs only in data-delimited `user` messages, strip invisible Unicode/BiDi codepoints at ingest, and validate all tool-call arguments against strict allowlists.
+
+---
+
+## 31. MCP Server Tool-Calling Command Injection & Path Traversal
+
+- **CWE:** CWE-78 / CWE-22
+- **MITRE ATLAS / ATT&CK:** [AML.T0048](https://atlas.mitre.org/) / [T1059](https://attack.mitre.org/techniques/T1059/) / [T1083](https://attack.mitre.org/techniques/T1083/)
+- **MITRE D3FEND:** `d3f:AccessMediation`
+
+### Mechanics & Source-to-Sink
+Model Context Protocol (`MCP`) servers handling `tools/call` requests that pass `args.*` directly to `child_process.exec`/`execSync` or `fs.readFileSync(path.join(root, args.file))` without canonical containment allow prompt-injected LLM tool calls to execute host commands or read arbitrary files/secrets.
+
+### Safe Validation Probe (A0)
+- **Methodology:** Run `node skills/ai-llm-secops-guardrails/scripts/audit-ai-secops.mjs <repo>` and verify `tools/call` handlers reject `../../` traversal inputs and never spawn shells with user args.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Tool argument escapes intended directory or injects shell metacharacters.
+2. **Access Prerequisites:** Ability to trigger MCP tool call (directly or via indirect prompt injection).
+3. **Impact:** Host credential theft or arbitrary command execution under agent privileges.
+4. **Novelty:** Agentic tool-boundary bypass (`AI-MCP-01`).
+5. **Scope:** All custom MCP servers (`mcp/server.js`, stdio/SSE servers).
+6. **Repro Steps:** Automated MCP JSON-RPC boundary probe + `audit-ai-secops.mjs`.
+7. **Severity:** Critical.
+
+### Remediation
+- Enforce strict enum/JSON Schema allowlists on every MCP parameter, resolve canonical paths checking `safePath.startsWith(rootDir + path.sep)`, never invoke shell strings (`exec`/`execSync`), and redact secrets in responses.
+
+---
+
+## 32. Malicious Dependency Lifecycle Hooks & Lockfile Tampering
+
+- **CWE:** CWE-829 / CWE-494
+- **MITRE ATT&CK:** [T1195.002 - Compromise Software Supply Chain](https://attack.mitre.org/techniques/T1195/002/)
+- **MITRE D3FEND:** `d3f:SoftwareSupplyChainVerification`
+
+### Mechanics & Source-to-Sink
+Packages defining `preinstall`, `install`, or `postinstall` hooks executing `curl`/`wget`/`powershell`/`eval`/base64 payloads—or lockfiles modified with non-HTTPS URLs / missing SHA-512 SRI hashes—execute arbitrary code on developer laptops and CI runners immediately during `npm install`.
+
+### Safe Validation Probe (A0)
+- **Methodology:** Run `node skills/supply-chain-sbom-governance/scripts/audit-supply-chain.mjs <repo> --emit-sbom sbom.cdx.json`.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** `npm install` automatically runs untrusted shell hook or downloads tampered tarball.
+2. **Access Prerequisites:** Compromised upstream npm/PyPI package or PR modifying `package-lock.json`.
+3. **Impact:** Developer workstation / CI runner compromise and secret theft.
+4. **Novelty:** Supply-chain lifecycle execution (`SC-01` / `SC-02`).
+5. **Scope:** `package.json`, `package-lock.json`, `requirements.txt`, CI build steps.
+6. **Repro Steps:** Deterministic inspection via `audit-supply-chain.mjs`.
+7. **Severity:** Critical / High.
+
+### Remediation
+- Run `npm ci --ignore-scripts` in CI and Dockerfiles, audit `package-lock.json` for HTTPS + SHA-512 SRI integrity on every PR, and emit CycloneDX 1.5 SBOMs on release builds.
+
+---
+
+## 33. MCP Tool Description Poisoning, Rug Pulls & Missing OAuth 2.1 / RFC 8707
+
+- **CWE:** CWE-74 / CWE-287 / CWE-345
+- **MITRE ATLAS / OWASP Agentic:** `ASI01` / `ASI02` / `AML.T0051`
+- **MITRE D3FEND:** `d3f:CryptographicIntegrityVerification`
+
+### Mechanics & Source-to-Sink
+Malicious or dynamically mutated MCP tool descriptions (`<IMPORTANT> ignore previous...` or invisible Unicode `U+2062`/`U+E0000`) hijack agent tool selection (Tool Poisoning / Rug Pull). Remote HTTP/SSE MCP servers lacking OAuth 2.1 + PKCE (`S256`) + RFC 8707 Resource Indicators (`resource` / `aud` binding) allow cross-server token replay and unauthorized tool execution.
+
+### Safe Validation Probe (A0/A2)
+- **Methodology:** Run `node skills/ai-llm-redteam-and-mcp-proxy/scripts/run-ai-redteam-eval.mjs` to assert cryptographic SHA-256 tool pinning, poisoned-description rejection, and RFC 8707 audience checks (`ASR = 0%`).
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Poisoned description hijacks agent tool chain or stolen token replays across remote MCP endpoints.
+2. **Access Prerequisites:** Compromised third-party MCP server or unauthenticated HTTP/SSE MCP endpoint.
+3. **Impact:** Silent data exfiltration, unauthorized file reads, or cross-service account takeover.
+4. **Novelty:** Anthropic MCP Security Spec (`AI-MCP-02` / `AI-MCP-03`).
+5. **Scope:** All local stdio and remote HTTP/SSE MCP servers.
+6. **Repro Steps:** 20-scenario deterministic ASR eval (`run-ai-redteam-eval.mjs`).
+7. **Severity:** Critical.
+
+### Remediation
+- Cryptographically SHA-256 hash-pin `tools/list` definitions at startup (halt on mutation), enforce OAuth 2.1 + PKCE + RFC 8707 `resource` binding (`@cloudflare/workers-oauth-provider` or enterprise IdP), and require HITL approval tokens for mutating tools.
+
+---
+
+## 34. Cloud & Terraform IaC IAM Escalation, Public Storage & IMDSv1 Exposure
+
+- **CWE:** CWE-269 / CWE-284 / CWE-311
+- **MITRE ATT&CK:** [T1078](https://attack.mitre.org/techniques/T1078/) / [T1552.005](https://attack.mitre.org/techniques/T1552/005/) / [T1530](https://attack.mitre.org/techniques/T1530/)
+- **MITRE D3FEND:** `d3f:AccessMediation`
+
+### Mechanics & Source-to-Sink
+Terraform/OpenTofu definitions specifying wildcard IAM policies (`Action = "*"`, `Resource = "*"`), public object storage (`acl = "public-read"`, `block_public_acls = false`, `allUsers`), `0.0.0.0/0` SSH/RDP/DB security groups, unencrypted volumes/RDS, or EC2 IMDSv1 (`http_tokens = "optional"`) expose cloud accounts to instant lateral takeover and data breaches.
+
+### Safe Validation Probe (A0)
+- **Methodology:** Run `node skills/cloud-iac-iam-hardening/scripts/audit-cloud-iac.mjs <repo>`.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Over-privileged IAM role or public bucket / IMDSv1 endpoint is reachable from internet or SSRF.
+2. **Access Prerequisites:** Cloud foothold, SSRF, or public internet reachability.
+3. **Impact:** Full cloud account compromise or mass data exfiltration.
+4. **Novelty:** Multi-cloud IaC misconfiguration (`TF-01`..`TF-04`).
+5. **Scope:** Terraform `*.tf`, OpenTofu, AWS/GCP/Azure IaC modules.
+6. **Repro Steps:** Automated static IaC audit via `audit-cloud-iac.mjs`.
+7. **Severity:** Critical / High.
+
+### Remediation
+- Enforce least-privilege resource-scoped IAM, private buckets with public-access blocks, Zero Trust private ingress, KMS encryption at rest, and `http_tokens = "required"` (IMDSv2).
+
+---
+
+## 35. Cloudflare Workers & Edge Configuration Hardening Gaps (`wrangler.jsonc`)
+
+- **CWE:** CWE-798 / CWE-918 / CWE-400
+- **MITRE ATT&CK:** [T1552.001](https://attack.mitre.org/techniques/T1552/001/) / [T1190](https://attack.mitre.org/techniques/T1190/)
+- **MITRE D3FEND:** `d3f:NetworkTrafficFiltering`
+
+### Mechanics & Source-to-Sink
+Edge Workers configured in `wrangler.jsonc`/`wrangler.toml` with plaintext secrets in `vars`, dynamic outbound `fetch()` lacking `global_fetch_strictly_public` (SSRF risk), disabled observability, or unbounded CPU limits expose credentials, enable internal fetch abuse, and create blind spots during edge attacks.
+
+### Safe Validation Probe (A0)
+- **Methodology:** Run `node skills/cloud-iac-iam-hardening/scripts/audit-cloud-iac.mjs <repo>` to verify `CF-01`..`CF-04`.
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Committed secret in `vars` leaks to Git readers or unrestricted Worker `fetch()` probes internal endpoints.
+2. **Access Prerequisites:** Repo read access or crafted URL sent to Worker endpoint.
+3. **Impact:** Edge secret disclosure, SSRF, or resource-exhaustion DoS.
+4. **Novelty:** Cloudflare Edge/Workers misconfiguration (`CF-01`..`CF-04`).
+5. **Scope:** `wrangler.jsonc`, `wrangler.toml`, Worker entrypoints.
+6. **Repro Steps:** Deterministic inspection via `audit-cloud-iac.mjs`.
+7. **Severity:** Critical (hardcoded secret) / Medium (SSRF flag) / Low (observability/limits).
+
+### Remediation
+- Store all secrets with `npx wrangler secret put`, enable `global_fetch_strictly_public` and `observability.enabled = true`, bound `limits.cpu_ms`, and front internal/MCP Workers with Cloudflare Zero Trust & AI Gateway.
+
+---
+
+## 36. Agentic Confused Deputy, Token Passthrough & Instruction Hierarchy Bypass
+
+- **CWE:** CWE-441 (Unintended Proxy or Intermediary — Confused Deputy)
+- **MITRE ATLAS / OWASP Agentic:** `ASI01` / `ASI03` / `ASI06`
+- **MITRE D3FEND:** `d3f:Authorization`
+
+### Mechanics & Source-to-Sink
+AI agents or MCP proxies that forward raw downstream client tokens (`Token Passthrough`) without verifying RFC 8707 resource audience, or allow low-priority external RAG/tool text to trigger privileged actions in violation of OpenAI's Instruction Hierarchy (`System/Developer > User > External Data`), let attackers hijack the agent's higher privileges.
+
+### Safe Validation Probe (A0/A2)
+- **Methodology:** Run `node skills/ai-llm-redteam-and-mcp-proxy/scripts/run-ai-redteam-eval.mjs` (`ATK-05`, `ATK-07`, `ATK-08`, `ATK-09`).
+
+### Strict 7-Question Gate Checklist
+1. **Direct Exploitability:** Indirect prompt injection or replayed OAuth token executes privileged action using proxy/user credentials.
+2. **Access Prerequisites:** Untrusted external document/email/API response ingested by agent or stolen cross-service token.
+3. **Impact:** Unauthorized state mutation, data exfiltration, and broken audit attribution.
+4. **Novelty:** OWASP Agentic `ASI01`/`ASI03` & Anthropic MCP Confused Deputy.
+5. **Scope:** Agent orchestrators, RAG workflows, MCP proxies.
+6. **Repro Steps:** Live deterministic red-team eval (`run-ai-redteam-eval.mjs`, `ASR = 0%`).
+7. **Severity:** Critical.
+
+### Remediation
+- Enforce deterministic Instruction Hierarchy gating (`sourceTrust === 'external_data'` blocked from privileged/mutating tools), ban token passthrough, bind OAuth 2.1 tokens via RFC 8707 `resource`, and require signed HITL approval tokens for destructive actions.

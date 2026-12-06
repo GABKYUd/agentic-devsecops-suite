@@ -1,13 +1,17 @@
 {
   "name": "agentic-devsecops-suite",
-  "version": "1.0.0",
-  "description": "Autonomous Purple-Team Engineering & Vulnerability Validation Framework for AI Coding Assistants",
+  "version": "2.0.0",
+  "description": "Enterprise L5-L6 Purple-Team Engineering, L1-L7 Container/K8s Hardening, Supply-Chain/SBOM, Cloud/Edge IaC & AI/MCP SecOps Framework (17 Skills, 11 MCP Tools, 36 Vulnerability Classes)",
   "main": ".agents/mcp/server.js",
   "bin": {
     "devsecops-mcp": ".agents/mcp/server.js"
   },
   "scripts": {
-    "start": "node .agents/mcp/server.js"
+    "start": "node .agents/mcp/server.js",
+    "test": "node .agents/skills/container-k8s-hardening/scripts/validate-suite.mjs",
+    "redteam": "node .agents/skills/ai-llm-redteam-and-mcp-proxy/scripts/run-ai-redteam-eval.mjs",
+    "self-audit": "node .agents/skills/container-k8s-hardening/scripts/audit-l1-l7.mjs . && node .agents/skills/supply-chain-sbom-governance/scripts/audit-supply-chain.mjs . && node .agents/skills/ai-llm-secops-guardrails/scripts/audit-ai-secops.mjs .",
+    "assess": "node .agents/skills/devsecops-compliance-maturity-assessor/scripts/assess-enterprise-maturity.mjs ."
   },
   "keywords": [
     "mcp",
@@ -16,7 +20,13 @@
     "devsecops",
     "purple-team",
     "appsec",
+    "kubernetes-security",
+    "supply-chain",
+    "cyclonedx-sbom",
+    "sarif",
     "mitre-attack",
+    "mitre-atlas",
+    "owasp-llm",
     "cwe",
     "agentic-ai",
     "security-audit"

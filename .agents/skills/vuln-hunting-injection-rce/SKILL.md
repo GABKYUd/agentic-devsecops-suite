@@ -21,6 +21,8 @@ This skill guides deep code-level dataflow inspections to discover and remediate
 | `ssti` | Server-Side Template Injection | CWE-1336 | T1190 | User input passed directly to template engines (`renderString`) |
 | `deserialization` | Insecure Deserialization | CWE-502 | T1190 | Parsing untrusted serialized objects (pickle, java, yaml.load) |
 | `xxe` | XML External Entity Injection | CWE-611 | T1190 | Parsing XML with external entities enabled |
+| `container_escape` | Container Escape & Privileged Pod Misconfig (L1/L4) | CWE-250 | T1611 | `privileged: true`, `hostPID`/`hostPath`, root `USER` |
+| `ai_agent_sandbox_escape` | AI/LLM Sandbox Escape & Unsafe Model Load (AI) | CWE-502 | AML.T0048 / T1059 | `pickle.load`/`torch.load` without `weights_only=True`, unsandboxed agent pods |
 
 ---
 
@@ -48,7 +50,12 @@ This skill guides deep code-level dataflow inspections to discover and remediate
 ### 2.4 SSTI & Deserialization
 - Check for Jinja2, EJS, Pug, Handlebars evaluating dynamic strings:
   - `ejs.render(req.body.template, data)`
-- Check for `node-serialize.unserialize()`, Python `pickle.loads()`, or `yaml.load()` without `SafeLoader`.
+- Check for `node-serialize.unserialize()`, Python `pickle.loads()`, `torch.load()` without `weights_only=True`, or `yaml.load()` without `SafeLoader`.
+
+### 2.5 Container, Build-Time & AI Sandbox Execution (L1 / L4 / AI)
+- Audit Dockerfiles for root `USER`, unpinned base images, `npm install` lifecycle scripts (prefer `npm ci --ignore-scripts`), and hardcoded `ENV`/`ARG` secrets.
+- Audit Kubernetes pods and AI/LLM agent workloads for `privileged: true`, `hostPID`/`hostNetwork`/`hostPath`, or missing `runtimeClassName: gvisor`/`kata` (see [container-k8s-hardening](../container-k8s-hardening/SKILL.md)).
+- Validate deterministically with `node ../container-k8s-hardening/scripts/audit-l1-l7.mjs <target> --layer L4` and `--layer AI`.
 
 ---
 

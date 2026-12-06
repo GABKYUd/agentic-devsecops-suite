@@ -1,0 +1,143 @@
+rules:
+  - id: devsecops-sqli-template-interpolation
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Potential SQL Injection: template literal or string concatenation inside database query."
+    metadata:
+      cwe: "CWE-89"
+      mitre_attack: "T1190"
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query(`...${$INPUT}...`, ...)
+          - pattern: $DB.query($SQL + $INPUT, ...)
+          - pattern: $DB.all(`...${$INPUT}...`, ...)
+          - pattern: $PRISMA.$queryRawUnsafe(...)
+
+  - id: devsecops-nosqli-raw-body-filter
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Potential NoSQL Injection: raw req.body passed directly into collection query."
+    metadata:
+      cwe: "CWE-943"
+      mitre_attack: "T1190"
+    patterns:
+      - pattern-either:
+          - pattern: $MODEL.findOne(req.body)
+          - pattern: $MODEL.find(req.body)
+
+  - id: devsecops-cmdi-shell-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Potential OS Command Injection: dynamic input passed to shell exec/execSync."
+    metadata:
+      cwe: "CWE-78"
+      mitre_attack: "T1059"
+    patterns:
+      - pattern-either:
+          - pattern: exec(`...${$INPUT}...`, ...)
+          - pattern: execSync(`...${$INPUT}...`, ...)
+          - pattern: exec($CMD + $INPUT, ...)
+
+  - id: devsecops-path-traversal-prefix-bypass
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Path traversal check uses startsWith(BASE) without trailing path.sep, risking sibling directory bypass."
+    metadata:
+      cwe: "CWE-22"
+      mitre_attack: "T1083"
+    patterns:
+      - pattern: |
+          if (!$SAFE.startsWith($BASE)) { ... }
+      - pattern-not: |
+          if (!$SAFE.startsWith($BASE + path.sep)) { ... }
+
+  - id: devsecops-jwt-verify-unpinned-alg
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "jwt.verify called without explicit algorithms allowlist."
+    metadata:
+      cwe: "CWE-347"
+      mitre_attack: "T1556"
+    patterns:
+      - pattern: jwt.verify($TOKEN, $SECRET)
+
+  - id: devsecops-mass-assignment-raw-body
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Potential Mass Assignment (BOPLA): raw req.body passed to ORM create/update."
+    metadata:
+      cwe: "CWE-915"
+      mitre_attack: "T1078"
+    patterns:
+      - pattern-either:
+          - pattern: $MODEL.create(req.body)
+          - pattern: $MODEL.update(req.body, ...)
+
+  - id: devsecops-ssrf-unvalidated-req-url
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Potential SSRF: outbound HTTP request uses user-controlled req.query/req.body URL."
+    metadata:
+      cwe: "CWE-918"
+      mitre_attack: "T1071"
+    patterns:
+      - pattern-either:
+          - pattern: fetch(req.query.$URL, ...)
+          - pattern: fetch(req.body.$URL, ...)
+          - pattern: axios.get(req.query.$URL, ...)
+          - pattern: axios.get(req.body.$URL, ...)
+
+  - id: devsecops-tls-reject-unauthorized-false
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "TLS certificate verification disabled (rejectUnauthorized: false)."
+    metadata:
+      cwe: "CWE-295"
+      mitre_attack: "T1557"
+    pattern: "{ ..., rejectUnauthorized: false, ... }"
+
+  - id: devsecops-unsafe-eval-or-function
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Dynamic code evaluation via eval() or new Function()."
+    metadata:
+      cwe: "CWE-95"
+      mitre_attack: "T1059"
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(...)
+
+  - id: devsecops-python-unsafe-model-deserialization
+    languages: [python]
+    severity: ERROR
+    message: "Unsafe deserialization via pickle or torch.load without weights_only=True."
+    metadata:
+      cwe: "CWE-502"
+      mitre_atlas: "AML.T0048"
+    patterns:
+      - pattern-either:
+          - pattern: pickle.load(...)
+          - pattern: pickle.loads(...)
+          - pattern: torch.load($PATH)
+
+  - id: devsecops-k8s-privileged-or-hostpath
+    languages: [yaml]
+    severity: ERROR
+    message: "Kubernetes container runs privileged or mounts docker socket hostPath."
+    metadata:
+      cwe: "CWE-250"
+      mitre_attack: "T1611"
+    patterns:
+      - pattern-either:
+          - pattern: "privileged: true"
+          - pattern: "path: /var/run/docker.sock"
+
+  - id: devsecops-gha-script-injection
+    languages: [yaml]
+    severity: ERROR
+    message: "Untrusted GitHub event expression interpolated directly into workflow run block."
+    metadata:
+      cwe: "CWE-78"
+      mitre_attack: "T1195.002"
+    pattern-regex: '\$\{\{\s*github\.event\.(issue|pull_request|comment)\.(title|body|head\.ref)'

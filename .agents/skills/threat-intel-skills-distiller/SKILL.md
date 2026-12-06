@@ -13,7 +13,7 @@ This skill automates the translation of external vulnerability disclosures, CVE 
 
 ## 1. Distillation Workflow: From Advisory to Defense
 
-Whenever a new CVE, security advisory, or incident report is analyzed, follow the 3-pillar distillation process:
+Whenever a new CVE, security advisory, or incident report is analyzed, follow the 4-pillar distillation process:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -26,7 +26,9 @@ Whenever a new CVE, security advisory, or incident report is analyzed, follow th
 │              │                                                         │
 │              ├──► Pillar 2: Automated Regression Test (Verify Fix)     │
 │              │                                                         │
-│              └──► Pillar 3: Sigma Detection Rule (Monitor EDR / SIEM)  │
+│              ├──► Pillar 3: Sigma Detection Rule (Monitor EDR / SIEM)  │
+│              │                                                         │
+│              └──► Pillar 4: K8s Admission / Supply-Chain Guardrail     │
 │                                                                        │
 └────────────────────────────────────────────────────────────────────────┘
 ```
@@ -95,7 +97,16 @@ level: high
 
 ---
 
-## 5. Automation via MCP
+## 5. Pillar 4: K8s Admission Policy & Supply-Chain Guardrails (L1–L7)
+
+For container, Kubernetes, CI/CD, or supply-chain CVEs (e.g., compromised scanner tags, retired `ingress-nginx` RCE, or `runc` escapes):
+- Codify an enforcement rule in Kubernetes native `ValidatingAdmissionPolicy` (CEL) ([validating-admission-policy.yaml](../container-k8s-hardening/assets/policies/validating-admission-policy.yaml)) or Kyverno `ValidatingPolicy` ([kyverno-validating-policy.yaml](../container-k8s-hardening/assets/policies/kyverno-validating-policy.yaml)).
+- Register the control and deterministic proving check in [control-catalog.yaml](../container-k8s-hardening/assets/control-catalog.yaml) and verify custom Semgrep rules with `semgrep --validate --config <rule.yaml>`.
+
+---
+
+## 6. Automation via MCP
 Use the MCP tools:
-- `lookup_vulnerability_class`: Retrieve baseline patterns and CWE mappings.
+- `lookup_vulnerability_class`: Retrieve baseline patterns and CWE mappings (29 classes, including L1–L7 K8s & AI).
 - `get_detection_rule`: Search existing starter Sigma templates for tuning.
+- `get_pipeline_automation`: Fetch `k8s_hardened_baseline` or `supply_chain_gate_ci` templates.

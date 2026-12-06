@@ -1,0 +1,179 @@
+version: "2.1.0"
+controls:
+  - id: K8S-L1-01
+    layer: L1
+    title: Multi-stage non-root container image with HEALTHCHECK and minimal runtime
+    severity: High
+    frameworks:
+      cis_docker: "4.1,4.6"
+      nist_800_190: "4.1.1"
+      mitre_attack: "T1611"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L1"
+    remediation: "Use multi-stage builds, --omit=dev, set non-root USER (UID >= 10001 or 65532), and define HEALTHCHECK."
+
+  - id: K8S-L1-02
+    layer: L1
+    title: Digest-pinned base images (@sha256) with zero hardcoded build-time secrets
+    severity: High
+    frameworks:
+      cis_docker: "4.2,4.10"
+      nist_800_190: "4.1.2"
+      mitre_attack: "T1525,T1552.001"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L1"
+    remediation: "Pin FROM base images by immutable @sha256 digest (never :latest) and use BuildKit --mount=type=secret instead of ENV/ARG secrets."
+
+  - id: K8S-L2-01
+    layer: L2
+    title: Commit-SHA pinned CI actions/scanners and least-privilege GITHUB_TOKEN
+    severity: Critical
+    frameworks:
+      slsa: "L2-L3"
+      nist_800_190: "4.2.3"
+      mitre_attack: "T1195.002"
+      owasp_cicd: "CICD-SEC-1,CICD-SEC-8"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L2"
+    remediation: "Pin all third-party actions & scanners by full 40-char commit SHA and declare top-level permissions: contents: read."
+
+  - id: K8S-L2-02
+    layer: L2
+    title: Safe CI triggers (no pull_request_target head checkout, no script injection, OIDC auth)
+    severity: Critical
+    frameworks:
+      slsa: "L3"
+      mitre_attack: "T1195.002,T1552"
+      owasp_cicd: "CICD-SEC-4,CICD-SEC-6"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L2"
+    remediation: "Avoid pull_request_target with untrusted PR head checkout, pass github.event.* via env vars, and prefer OIDC federation over static cloud keys."
+
+  - id: K8S-L3-01
+    layer: L3
+    title: HTTPS + SRI lockfile integrity and CycloneDX/SPDX SBOM generation
+    severity: High
+    frameworks:
+      nist_800_190: "4.2.2"
+      slsa: "L2"
+      mitre_attack: "T1195.001"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L3"
+    remediation: "Enforce https:// tarballs with sha512/sha256 SRI in lockfiles and emit CycloneDX 1.5+ SBOMs on release builds."
+
+  - id: K8S-L3-02
+    layer: L3
+    title: Cryptographic artifact signing (Cosign/Sigstore) and SLSA v1.0 provenance attestation
+    severity: High
+    frameworks:
+      cis_k8s: "5.5.1"
+      nist_800_190: "4.1.2,4.2.2"
+      slsa: "L3"
+      mitre_attack: "T1525"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L3"
+    remediation: "Sign digest-pinned images with keyless Cosign and attach SLSA build provenance (actions/attest-build-provenance at pinned SHA)."
+
+  - id: K8S-L4-01
+    layer: L4
+    title: Pod Security Admission restricted and hardened container securityContext
+    severity: Critical
+    frameworks:
+      cis_k8s: "5.2.1-5.2.9"
+      nist_800_190: "4.3.2,4.4.1"
+      mitre_attack: "T1611,T1068"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L4"
+    remediation: "Label namespaces pod-security.kubernetes.io/enforce: restricted; set runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities.drop: [ALL], seccompProfile.type: RuntimeDefault."
+
+  - id: K8S-L4-02
+    layer: L4
+    title: Prohibition of privileged containers, host namespaces, and sensitive hostPath mounts
+    severity: Critical
+    frameworks:
+      cis_k8s: "5.2.1-5.2.5"
+      nist_800_190: "4.3.4"
+      mitre_attack: "T1611"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L4"
+    remediation: "Remove privileged: true, hostPID, hostIPC, hostNetwork, and hostPath mounts (/var/run/docker.sock, /etc, /proc, /)."
+
+  - id: K8S-L5-01
+    layer: L5
+    title: Control-plane API server and kubelet hardening with off-cluster audit logging
+    severity: Critical
+    frameworks:
+      cis_k8s: "1.2.1,1.2.22,4.2.1,4.2.4"
+      nist_800_190: "4.4.1,4.4.4"
+      mitre_attack: "T1078,T1562"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L5"
+    remediation: "Set --anonymous-auth=false on apiserver and kubelet, --read-only-port=0 on kubelet, --authorization-mode=Node,RBAC, and ship --audit-log-path off-cluster."
+
+  - id: K8S-L5-02
+    layer: L5
+    title: etcd encryption at rest using KMS v2 and client certificate authentication
+    severity: High
+    frameworks:
+      cis_k8s: "1.2.29,1.2.30,2.2"
+      nist_800_190: "4.4.2"
+      mitre_attack: "T1552"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L5"
+    remediation: "Configure EncryptionConfiguration with kms apiVersion: v2 as the first provider (never identity: {} first) and require etcd --client-cert-auth=true."
+
+  - id: K8S-L6-01
+    layer: L6
+    title: Default-deny NetworkPolicy with explicit DNS allow and IMDS (169.254.169.254) block
+    severity: High
+    frameworks:
+      cis_k8s: "5.3.2"
+      nist_800_190: "4.3.5"
+      mitre_attack: "T1046,T1552.005"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L6"
+    remediation: "Deploy default-deny Ingress+Egress NetworkPolicy per namespace, allow kube-dns port 53, and block 169.254.169.254/32 metadata egress."
+
+  - id: K8S-L6-02
+    layer: L6
+    title: RBAC least privilege (no wildcards, no cluster-admin/system:masters, disabled SA automount)
+    severity: High
+    frameworks:
+      cis_k8s: "5.1.1-5.1.6"
+      nist_800_190: "4.4.3"
+      mitre_attack: "T1078,T1098,T1552.007"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L6"
+    remediation: "Remove wildcard (*) verbs/resources/apiGroups, eliminate standing cluster-admin/system:masters bindings, and set automountServiceAccountToken: false."
+
+  - id: K8S-L6-03
+    layer: L6
+    title: External secret management with zero plaintext Kubernetes Secrets committed to Git
+    severity: High
+    frameworks:
+      cis_k8s: "5.4.1,5.4.2"
+      nist_800_190: "4.2.4"
+      mitre_attack: "T1552.001,T1552.007"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L6"
+    remediation: "Replace plaintext kind: Secret manifests in Git with External Secrets Operator (ExternalSecret) or Secrets Store CSI Driver backed by KMS/Vault."
+
+  - id: K8S-L7-01
+    layer: L7
+    title: Modern admission policy enforcement (ValidatingAdmissionPolicy CEL / Kyverno ValidatingPolicy)
+    severity: High
+    frameworks:
+      cis_k8s: "5.5.1,5.7.1"
+      nist_800_190: "4.2.2,4.3.1"
+      mitre_attack: "T1610"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L7"
+    remediation: "Enforce native Kubernetes ValidatingAdmissionPolicy (CEL) or Kyverno ValidatingPolicy (replacing deprecated ClusterPolicy) to require digest-pinned signed images and PSA restricted."
+
+  - id: K8S-L7-02
+    layer: L7
+    title: Replacement of retired ingress-nginx with Gateway API controllers
+    severity: Medium
+    frameworks:
+      cis_k8s: "5.7.3"
+      nist_800_190: "4.2.5"
+      mitre_attack: "T1190"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer L7"
+    remediation: "Migrate off retired ingress-nginx (ingressClassName: nginx / k8s.io/ingress-nginx) to Kubernetes Gateway API (GatewayClass, Gateway, HTTPRoute)."
+
+  - id: K8S-AI-01
+    layer: AI
+    title: Sandboxed runtime (gVisor/Kata), safe model serialization (safetensors), and strict egress for AI/LLM agents
+    severity: Critical
+    frameworks:
+      owasp_llm: "LLM06,LLM07"
+      mitre_atlas: "AML.T0048"
+      mitre_attack: "T1059,T1552.005,T1611"
+    test_command: "node scripts/audit-l1-l7.mjs <target> --layer AI"
+    remediation: "Run AI/LLM agent pods with runtimeClassName: gvisor or kata, automountServiceAccountToken: false, RFC1918+IMDS egress block, and safetensors instead of pickle/unsafe torch.load."

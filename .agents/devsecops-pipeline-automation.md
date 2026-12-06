@@ -83,7 +83,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run Trivy Vulnerability Scanner (FS)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@master
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -105,7 +105,7 @@ jobs:
     name: SAST (Semgrep Purple Rules)
     runs-on: ubuntu-latest
     container:
-      image: semgrep/semgrep:1.108.0
+      image: returntocorp/semgrep
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -136,7 +136,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run Trivy Config Scan (IaC)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@master
         with:
           scan-type: 'config'
           scan-ref: '.'
@@ -145,14 +145,13 @@ jobs:
 
   # -------------------------------------------------------------
   # Stage 5: Manifest-Driven DAST (findings-manifest.json → per-endpoint probes)
-  # Stage 6: Sentinel SOC Detection Gate (/api/security/logs)
-  # Runs only on authorized staging environments with ALLOW_DAST=true
+  # Stage 6: Sentinel SOC Detection Gate (target app /api/security/logs)
+  # Runs on main branch merges or scheduled nightly audits
   # -------------------------------------------------------------
   purple-staging-test:
     name: Staging DAST & Sentinel Detection Validation
     needs: [secret-scan, dependency-scan, sast-scan, iac-scan]
-    # Safe Staging Guard: Requires explicit ALLOW_DAST variable to prevent probing against unauthorized hosts
-    if: github.ref == 'refs/heads/main' && vars.ALLOW_DAST == 'true'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       SENTINEL_BASE_URL: ${{ secrets.SENTINEL_BASE_URL }}       # e.g. https://staging.example.com
@@ -238,7 +237,7 @@ jobs:
           cat "$RESULTS_FILE" | jq '.'
 
       # ── Stage 6: Sentinel Detection Gate ───────────────────────────────────
-      # For each finding, queries the application /api/security/logs
+      # For each finding, queries the target application's /api/security/logs
       # endpoint for a matching Sentinel audit event (action_type matching
       # the finding's sigma_rule_id) fired after the DAST probe timestamp.
       # Records detection_status: DETECTED | MISSED | SKIPPED per finding.
@@ -457,3 +456,26 @@ if __name__ == "__main__":
 3. **Developer Ergonomics:**
    - Always output the exact code fix diff alongside the SAST alert.
    - Never page on-call engineers for unverified or informational SAST alerts.
+
+
+---
+
+## 4. Finding Manifest Schema (`findings-manifest.json` & `finding.schema.json`)
+
+The `findings-manifest.json` file is the machine-readable contract between SAST/IaC (Stage 3) and DAST/SIEM validation (Stages 5–6):
+
+```json
+{
+  "finding_id": "FINDING-2026-001",
+  "target_endpoint": "/api/receipts/:id",
+  "vuln_class": "idor",
+  "cwe": "CWE-639",
+  "code_status": "BLOCKING",
+  "detection_status": "UNTESTED",
+  "sigma_rule_id": "sigma-idor-receipt-access"
+}
+```
+
+- `code_status`: `FIXED | BLOCKING | DISMISSED` (Owned by Dev / AppSec; `BLOCKING` fails build).
+- `detection_status`: `DETECTED | MISSED | SKIPPED | UNTESTED` (Owned by SOC / Detection Engineering).
+- For Container / Kubernetes / Supply-Chain L1–L7 + AI findings, every finding record must also validate against `skills/container-k8s-hardening/assets/finding.schema.json`.

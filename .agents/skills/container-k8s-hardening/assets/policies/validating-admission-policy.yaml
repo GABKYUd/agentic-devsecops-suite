@@ -1,0 +1,60 @@
+# L7 Native Kubernetes ValidatingAdmissionPolicy (CEL, Kubernetes 1.30+)
+# Enforces digest-pinned images, non-root, no privileged/host namespaces, and blocks retired ingress-nginx
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: enforce-devsecops-l1-l7-guardrails
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "daemonsets", "statefulsets"]
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["ingresses"]
+  validations:
+    - expression: >-
+        object.kind != 'Pod' || (
+          !has(object.spec.hostNetwork) || !object.spec.hostNetwork
+        ) && (
+          !has(object.spec.hostPID) || !object.spec.hostPID
+        ) && (
+          !has(object.spec.hostIPC) || !object.spec.hostIPC
+        )
+      message: "K8S-L4-02: hostNetwork, hostPID, and hostIPC are prohibited on workload pods."
+    - expression: >-
+        object.kind != 'Pod' || object.spec.containers.all(c,
+          c.image.contains('@sha256:') &&
+          has(c.securityContext) &&
+          has(c.securityContext.allowPrivilegeEscalation) &&
+          c.securityContext.allowPrivilegeEscalation == false &&
+          (!has(c.securityContext.privileged) || !c.securityContext.privileged)
+        )
+      message: "K8S-L1-02/L4-01: All containers must use @sha256 digest-pinned images and allowPrivilegeEscalation: false."
+    - expression: >-
+        object.kind != 'Ingress' || (
+          (!has(object.spec.ingressClassName) || object.spec.ingressClassName != 'nginx')
+        )
+      message: "K8S-L7-02: Retired ingress-nginx is disallowed; use Gateway API HTTPRoute."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: enforce-devsecops-l1-l7-guardrails-binding
+spec:
+  policyName: enforce-devsecops-l1-l7-guardrails
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: ["kube-system", "kube-public", "kube-node-lease"]

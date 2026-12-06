@@ -1,0 +1,27 @@
+# L7 Modern Kyverno v1.13+ ValidatingPolicy (replaces deprecated ClusterPolicy)
+apiVersion: policies.kyverno.io/v1alpha1
+kind: ValidatingPolicy
+metadata:
+  name: require-digest-pinned-nonroot-workloads
+spec:
+  validationActions:
+    - Deny
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, c.image.contains('@sha256:'))
+      message: "K8S-L3-02/L7-01: Images must be pinned by immutable @sha256 digest."
+    - expression: >-
+        has(object.spec.securityContext) &&
+        has(object.spec.securityContext.runAsNonRoot) &&
+        object.spec.securityContext.runAsNonRoot == true
+      message: "K8S-L4-01: Pod spec.securityContext.runAsNonRoot must be true."
+    - expression: >-
+        has(object.spec.automountServiceAccountToken) &&
+        object.spec.automountServiceAccountToken == false
+      message: "K8S-L6-02: automountServiceAccountToken must be explicitly disabled unless required."

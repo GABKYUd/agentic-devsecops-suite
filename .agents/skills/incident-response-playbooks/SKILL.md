@@ -15,13 +15,13 @@ This skill provides step-by-step incident response procedures adhering to NIST S
 
 | Incident Scenario | Primary Trigger | Lead Role | Playbook File |
 |---|---|---|---|
-| **Phishing / Suspicious Email** | User report, gateway alert, BEC indicators | SOC Analyst | [playbook-phishing-response.md](../../playbook-phishing-response.md) |
-| **Ransomware / Mass Encryption** | Shadow copy deletion, entropy spikes, ransom note | IR Lead / Infra | [playbook-ransomware-response.md](../../playbook-ransomware-response.md) |
-| **Active Directory Compromise** | Kerberoasting, DCSync rights, LSASS dump, Mimikatz | AD / Identity Team | [playbook-ad-compromise-response.md](../../playbook-ad-compromise-response.md) |
-| **C2 Beacon Detected** | Periodic jitter outbound traffic, JA3/JA4 anomaly | SOC / Network | [playbook-c2-beacon-response.md](../../playbook-c2-beacon-response.md) |
-| **Cloud Credential Compromise** | GuardDuty anomaly, public secret leak, rogue IAM | Cloud / Platform | [playbook-cloud-credential-compromise.md](../../playbook-cloud-credential-compromise.md) |
-| **Web App Exploitation** | WAF spike, webshell file, 5xx anomaly, ffuf burst | AppSec / Dev Lead | [playbook-web-app-exploitation.md](../../playbook-web-app-exploitation.md) |
-| **Container / K8s Compromise** | Rogue `kubectl exec`, container escape syscall | Platform / K8s | [playbook-container-kubernetes-compromise.md](../../playbook-container-kubernetes-compromise.md) |
+| **Phishing / Suspicious Email** | User report, gateway alert, BEC indicators | SOC Analyst | [playbook-phishing-response.md](./references/playbook-phishing-response.md) |
+| **Ransomware / Mass Encryption** | Shadow copy deletion, entropy spikes, ransom note | IR Lead / Infra | [playbook-ransomware-response.md](./references/playbook-ransomware-response.md) |
+| **Active Directory Compromise** | Kerberoasting, DCSync rights, LSASS dump, Mimikatz | AD / Identity Team | [playbook-ad-compromise-response.md](./references/playbook-ad-compromise-response.md) |
+| **C2 Beacon Detected** | Periodic jitter outbound traffic, JA3/JA4 anomaly | SOC / Network | [playbook-c2-beacon-response.md](./references/playbook-c2-beacon-response.md) |
+| **Cloud Credential Compromise** | GuardDuty anomaly, public secret leak, rogue IAM | Cloud / Platform | [playbook-cloud-credential-compromise.md](./references/playbook-cloud-credential-compromise.md) |
+| **Web App Exploitation** | WAF spike, webshell file, 5xx anomaly, ffuf burst | AppSec / Dev Lead | [playbook-web-app-exploitation.md](./references/playbook-web-app-exploitation.md) |
+| **Container / K8s Compromise** | Rogue `kubectl exec`, container escape syscall | Platform / K8s | [playbook-container-kubernetes-compromise.md](./references/playbook-container-kubernetes-compromise.md) |
 
 ---
 
@@ -41,6 +41,7 @@ For any active incident, follow the structured response progression:
 
 3. **Phase 3: Contain**
    - Isolate affected hosts from the network via EDR.
+   - **Kubernetes Forensic Rule:** Do NOT run `kubectl delete pod` first — apply an isolating `NetworkPolicy` (empty `ingress`/`egress`) and `kubectl cordon <node>` to cut C2 while preserving volatile process/memory evidence, then snapshot logs/disk before termination (see [04-compliance-ir-and-validation.md](../container-k8s-hardening/references/04-compliance-ir-and-validation.md)).
    - Disable compromised identities and revoke active session tokens (token revocation survives password reset).
    - Block malicious IPs/domains at perimeter WAF/firewall/DNS.
 

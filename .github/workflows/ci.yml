@@ -1,0 +1,33 @@
+name: DevSecOps Suite Self-Validation & Red-Team ASR CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-suite:
+    name: Skill Validity, L1-L7 Red/Green, AI ASR=0% & MCP Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository (SHA-Pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js 22 (SHA-Pinned)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Run Master Skill Validity, L1-L7 & MCP Suite (46+ Checks)
+        run: npm test
+
+      - name: Run 20-Scenario Live AI/MCP Adversarial Red-Team Eval (ASR=0% Gate)
+        run: npm run redteam
+
+      - name: Run Self-Audit (L1-L7 + Supply-Chain + SAST + AI/MCP + Cloud IaC)
+        run: npm run self-audit

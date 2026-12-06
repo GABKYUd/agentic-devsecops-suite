@@ -7,29 +7,30 @@ description: >-
 
 # DevSecOps Knowledge Base MCP Server
 
-The DevSecOps Knowledge Base MCP Server exposes the security knowledge base, 21 vulnerability classes, 7-Question Gate evaluation engine, and incident response playbooks as callable Model Context Protocol (MCP) tools.
+The DevSecOps Knowledge Base MCP Server exposes the security knowledge base, 36 vulnerability classes (Web/API/Auth/Cloud-IaC/Container/K8s L1–L7/Supply-Chain/AI/MCP), 7-Question Gate evaluation engine, 7 incident response playbooks, 8 pipeline/SAST/MCP-proxy/hardening automation templates, and 14 non-destructive validation probes as callable Model Context Protocol (MCP) tools.
 
 ---
 
 ## 1. Server Configuration & Status
 
 - **Server Location:** `.agents/mcp/server.js`
-- **Config File:** `.agents/mcp_config.json`
+- **Config File:** `.agents/mcp_config.json` (or `.agents/plugins/devsecops-suite/mcp_config.json`)
 - **Runtime:** Node.js (zero external dependencies)
 - **Transport:** Standard JSON-RPC 2.0 over `stdio`
+- **Security Controls:** Cryptographic `approval_token` gate (60-minute TTL) + Target Perimeter Guard (`localhost` / RFC 1918 / `*.local` / `*.internal` / `DEVSECOPS_ALLOWED_HOSTS`) + Mandatory Developer Skill Approval Gate (`explain_and_request_skill_approval`)
 
 ---
 
 ## 2. Available MCP Tools
 
 ### `lookup_vulnerability_class`
-Retrieves full specifications for any of the 21 vulnerability classes:
-- **Parameters:** `vuln_name` (e.g. `sqli`, `nosqli`, `command_injection`, `ssti`, `deserialization`, `idor`, `broken_auth`, `oauth`, `jwt`, `mass_assignment`, `ssrf`, `path_traversal`, `open_redirect`, `cors`, `xss`, `csrf`, `race_condition`, `graphql`, `hardcoded_secrets`, `cicd_injection`, `xxe`)
-- **Returns:** CWE, MITRE ATT&CK, mechanics, Semgrep SAST rule, benign staging DAST probe, 7-Q checklist, Sigma detection rule, and remediation.
+Retrieves full specifications for any of the 36 vulnerability classes:
+- **Parameters:** `vuln_name` (`01`..`36` or IDs including `container_escape`, `k8s_rbac_priv_esc`, `supply_chain_cicd`, `k8s_network_exposure`, `host_credential_tampering`, `k8s_admission_control_bypass`, `k8s_control_plane_misconfig`, `ai_agent_sandbox_escape`, `llm_prompt_injection`, `mcp_tool_abuse`, `dependency_lifecycle_hook`, `mcp_tool_poisoning_oauth`, `cloud_iac_iam_escalation`, `cloudflare_worker_misconfig`, `agentic_confused_deputy`)
+- **Returns:** CWE, MITRE ATT&CK/ATLAS, mechanics, Semgrep SAST rule, benign staging DAST probe, 7-Q checklist, Sigma detection rule, and remediation.
 
 ### `list_vulnerability_classes`
-Lists all 21 classes with their category and IDs.
-- **Parameters:** `category` (optional filter).
+Lists all 36 classes with their category and IDs.
+- **Parameters:** `category` (optional filter, e.g. `"Container & Kubernetes"`, `"Cloud & Edge IaC"`, `"Supply Chain & Infrastructure"`, `"AI & Container Isolation"`).
 
 ### `evaluate_7_question_gate`
 Runs the automated 7-Question triage filter on any candidate vulnerability finding.
@@ -41,9 +42,9 @@ Runs the automated 7-Question triage filter on any candidate vulnerability findi
   - `business_impact`: Impact statement
   - `is_unique`: Boolean
   - `is_in_scope`: Boolean
-  - `empirical_repro_steps`: Concrete reproduction string demonstrating differential behavior (or `deterministic_repro_steps` alias)
+  - `deterministic_repro_steps`: Concrete reproduction string
   - `target_endpoint`: Affected route/file
-- **Returns:** Gate verdict (`PASSED_GATE` / `REJECTED_OR_DOWNGRADED`), cryptographic `approval_token` (required for probe generation), 7 criteria evaluations, differential testing guidance, Developer PR patch requirements, Blue Team Sigma rule requirements, and formatted `findings-manifest.json` pipeline contract entry.
+- **Returns:** Gate verdict (`PASSED_GATE` / `REJECTED_OR_DOWNGRADED`), 7 criteria evaluations, Developer PR patch requirements, Blue Team Sigma rule requirements, and formatted `findings-manifest.json` pipeline contract entry.
 
 ### `get_incident_playbook`
 Retrieves step-by-step 6-phase response checklists for critical incident types.
@@ -61,33 +62,25 @@ Performs full-text search across all markdown reference documents in `.agents/`.
 - **Parameters:** `query` (search term), `max_results` (optional, default 5).
 
 ### `get_pipeline_automation`
-Retrieves CI/CD automation templates:
-- **Parameters:** `asset` (`"github_actions_workflow"`, `"sarif_triage_script"`, `"manifest_contract"`).
+Retrieves CI/CD, SAST rulepack, MCP policy proxy, and K8s hardening automation templates (8 assets):
+- **Parameters:** `asset` (`"github_actions_workflow"`, `"sarif_triage_script"`, `"manifest_contract"`, `"k8s_hardened_baseline"`, `"supply_chain_gate_ci"`, `"semgrep_enterprise_pack"`, `"reusable_paved_road_ci"`, `"mcp_policy_proxy"`).
 
 ### `get_wsl_validation_probe`
-Generates non-destructive Kali Linux DAST probe commands (runnable via WSL2, Docker containers, or dedicated VMs using `curl`, `ffuf`, `nuclei`, etc.) to validate code findings against local/staging environments and eliminate false positives.
-- **Enforcement & Guard:** Requires a valid `approval_token` issued by `evaluate_7_question_gate` and strictly enforces target perimeter boundaries (localhost, private subnets, *.local/*.internal, or `DEVSECOPS_ALLOWED_HOSTS`).
+Generates non-destructive WSL Kali Linux / `kubectl` / Node validation probe commands to verify code, cloud IaC, K8s, and AI/MCP findings and eliminate false positives.
 - **Parameters:**
-  - `approval_token`: Mandatory cryptographic token issued by `evaluate_7_question_gate`.
-  - `vuln_class`: `"sqli"`, `"nosqli"`, `"idor"`, `"ssrf"`, `"path_traversal"`, `"cors"`, `"command_injection"`, `"jwt"`, etc.
-  - `target_url`: e.g. `"http://localhost:3000/api/orders/1"` (strictly guarded)
+  - `approval_token`: Mandatory cryptographic token issued by `evaluate_7_question_gate` upon passing the gate (probing refused without a valid token).
+  - `vuln_class`: Web/API (`"sqli"`, `"nosqli"`, `"idor"`, `"ssrf"`, `"path_traversal"`, `"cors"`, `"command_injection"`, `"jwt"`, `"jwt_tampering"`, `"ssti"`, `"crlf"`, `"csv_injection"`, `"mass_assignment"`, `"ai_prompt_injection"`, `"sneaky_unicode"`, `"smuggling_403_bypass"`, `"graphql_abuse"`, `"race_condition"`), Container/K8s/Supply-Chain L1–L7 + AI (`"container_escape"`, `"k8s_psa_check"`, `"k8s_rbac_priv_esc"`, `"k8s_network_exposure"`, `"k8s_control_plane"`, `"k8s_admission_policy"`, `"supply_chain_cicd"`, `"ai_agent_sandbox"`), or Cloud/Edge/Live-RedTeam (`"cloudflare_worker"`, `"terraform_iac"`, `"ai_redteam_asr"`).
+  - `target_url`: Restricted to loopback (`localhost`, `127.0.0.1`), RFC 1918 private subnets, `*.local`/`*.internal`/`*.example.com`, or `DEVSECOPS_ALLOWED_HOSTS`.
   - `method`: HTTP method (`GET`, `POST`, etc.)
   - `param_name`: Parameter name (optional)
   - `auth_header`: Authorization header (optional)
-- **Returns:** Synthesized commands for `wsl_command`, `docker_command`, `vm_ssh_command`, expected vulnerable signal, and expected safe/neutralized signal.
+- **Returns:** Exact Kali Linux WSL2, Docker, and VM SSH validation commands, expected vulnerable signal, and expected safe/neutralized signal.
 
 ### `list_available_skills`
-Lists all available audit and purple-team skills in `.agents/skills/` with descriptions and paths.
-- **Parameters:** None.
+Lists all 17 available purple-team, container/K8s, supply-chain, SAST, cloud IaC, threat-modeling, and AI/MCP skills in `.agents/skills/`.
 
 ### `explain_and_request_skill_approval`
-Enforces the **Human-in-the-Loop Skill Gate**. Synthesizes a structured transparency brief explaining the skill's purpose, target files, and planned actions, and generates an approval prompt that must be confirmed by the developer before execution.
-- **Parameters:**
-  - `skill_name`: e.g. `"vuln-hunting-injection-rce"`, `"bug-hunting-recon-surface"`, `"vuln-hunting-auth-access-control"`.
-  - `target_scope`: Target files or routes to be inspected.
-  - `reasoning`: Clear developer justification for why this skill is needed.
-  - `planned_actions`: Summary of AST checks or benign probes.
-- **Returns:** Structured proposal, safety contract assertions, and developer prompt string.
+Generates a structured Skill Transparency Brief and Developer Approval Gate prompt required before executing any audit skill (`skill_name`, `target_scope`, `reasoning`, `planned_actions`).
 
 ---
 
@@ -108,15 +101,15 @@ Enforces the **Human-in-the-Loop Skill Gate**. Synthesizes a structured transpar
 {
   "name": "evaluate_7_question_gate",
   "arguments": {
-    "finding_id": "SEC-IDOR-01",
+    "finding_id": "REC-01",
     "vuln_class": "idor",
-    "source_to_sink_evidence": "Order.findByPk(req.params.id) does not filter by req.user.id in /api/orders/:id",
+    "source_to_sink_evidence": "Receipt.findByPk(req.params.id) does not filter by req.user.id in /api/receipts/:id",
     "access_prerequisites": "standard_user",
-    "business_impact": "Standard user can view another user's order containing personal data and financial totals",
+    "business_impact": "Standard user can view any customer receipt containing personal data and financial totals",
     "is_unique": true,
     "is_in_scope": true,
-    "empirical_repro_steps": "GET /api/orders/456 with User 123 bearer token returns HTTP 200 with order data",
-    "target_endpoint": "/api/orders/:id"
+    "deterministic_repro_steps": "GET /api/receipts/456 with User 123 bearer token returns HTTP 200 with receipt data",
+    "target_endpoint": "/api/receipts/:id"
   }
 }
 ```

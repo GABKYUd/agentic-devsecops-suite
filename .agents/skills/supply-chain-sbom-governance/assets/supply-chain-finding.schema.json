@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DevSecOps Supply-Chain Governance Finding",
+  "type": "object",
+  "required": ["id", "control", "title", "severity", "status", "file", "redacted_evidence", "remediation", "frameworks"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^SC-[0-9]{2}-[0-9]{2,}$" },
+    "control": { "type": "string", "enum": ["SC-01", "SC-02", "SC-03", "SC-04", "SC-05"] },
+    "title": { "type": "string", "minLength": 5 },
+    "severity": { "type": "string", "enum": ["Critical", "High", "Medium", "Low", "Info"] },
+    "status": { "type": "string", "enum": ["Validated", "Hypothesis"] },
+    "file": { "type": "string", "minLength": 1 },
+    "line": { "type": "integer", "minimum": 1 },
+    "redacted_evidence": { "type": "string", "minLength": 1 },
+    "remediation": { "type": "string", "minLength": 5 },
+    "frameworks": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+  }
+}

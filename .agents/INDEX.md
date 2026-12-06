@@ -16,14 +16,25 @@ route to the right file rather than loading everything at once.
 | `skills/bug-bounty-validator-gate/` | Agent Skill | The 7-Question Gate triage filter; produces dual-sided triage reports **and writes a machine-readable `findings-manifest.json` entry** for the SAST→DAST pipeline bridge | `.agents/skills/bug-bounty-validator-gate/` |
 | `skills/incident-response-playbooks/` | Agent Skill | Step-by-step 6-phase response checklists for 7 critical incident scenarios | `.agents/skills/incident-response-playbooks/` |
 | `skills/devsecops-mcp-kb/` | Agent Skill | Interactive workflow and instructions for calling the DevSecOps Knowledge Base MCP server | `.agents/skills/devsecops-mcp-kb/` |
-| `mcp/server.js` | MCP Server | Zero-dependency JSON-RPC 2.0 stdio MCP server exposing 7 security tools (matrix, gate, playbooks, rules) | `.agents/mcp/server.js` & `.agents/mcp_config.json` |
-| `purple-team-vuln-class-matrix.md` | Companion reference | 20+ Web/API/Cloud/Pipeline vuln classes mapped to CWE, ATT&CK, SAST (Semgrep), DAST, 7-Question Gate, Sigma, D3FEND | `.agents/references/` or `docs/security/`, load on demand |
+| `skills/container-k8s-hardening/` | Agent Skill | Enterprise L1–L7 + AI container, Kubernetes, CI/CD, supply-chain & governance playbook with control catalog, schema, policies & automated auditor | `.agents/skills/container-k8s-hardening/` |
+| `skills/supply-chain-sbom-governance/` | Agent Skill | Enterprise lockfile SRI, suspicious lifecycle hook detection, secret scanning, SPDX license audit & CycloneDX 1.5 SBOM generation | `.agents/skills/supply-chain-sbom-governance/` |
+| `skills/appsec-sast-semgrep-orchestrator/` | Agent Skill | Multi-language JS/TS/Python/C++ SAST scanner, active-vs-test isolation, SARIF 2.1.0 export & 12-rule Semgrep YAML pack | `.agents/skills/appsec-sast-semgrep-orchestrator/` |
+| `skills/ai-llm-secops-guardrails/` | Agent Skill | OWASP LLM Top 10 (2025), MITRE ATLAS, Unicode/BiDi steganography, model deserialization & MCP server tool-boundary auditing | `.agents/skills/ai-llm-secops-guardrails/` |
+| `skills/devsecops-compliance-maturity-assessor/` | Agent Skill | Unified A0 portfolio assessor scoring base projects and tooling against NIST SSDF, OWASP SAMM, SLSA, CIS & NIST 800-190 with Fleet KPIs | `.agents/skills/devsecops-compliance-maturity-assessor/` |
+| `skills/architecture-threat-modeling/` | Agent Skill | L6 Staff design-time STRIDE + MITRE ATLAS + Google SAIF + OpenAI Instruction Hierarchy threat model & Security ADR generator | `.agents/skills/architecture-threat-modeling/` |
+| `skills/cloud-iac-iam-hardening/` | Agent Skill | Multi-cloud & edge IaC auditor (Cloudflare Workers `wrangler.jsonc`, Terraform IAM/IMDSv2/Storage) + reusable SHA-pinned CI paved road | `.agents/skills/cloud-iac-iam-hardening/` |
+| `skills/ai-llm-redteam-and-mcp-proxy/` | Agent Skill | 20-scenario live AI/MCP adversarial ASR eval harness + capability-based MCP runtime policy proxy (OAuth 2.1, RFC 8707, tool pinning, HITL, DLP) | `.agents/skills/ai-llm-redteam-and-mcp-proxy/` |
+| `container-k8s-hardening-playbook.md` | Companion reference | Indexed Container/K8s/CI/CD/AI hardening reference for MCP `search_security_kb` | `.agents/container-k8s-hardening-playbook.md` |
+| `mcp/server.js` | MCP Server | Zero-dependency JSON-RPC 2.0 stdio MCP server exposing 9 security tools (36 vuln classes, gate, 7 playbooks, Sigma rules, 14 probes, 8 pipeline/SAST/proxy assets) | `.agents/mcp/server.js` & `.agents/mcp_config.json` |
+| `purple-team-vuln-class-matrix.md` | Companion reference | 36 Web/API/Auth/Cloud-IaC/Container/K8s (L1–L7)/Supply-Chain/AI/MCP vuln classes mapped to CWE, ATT&CK/ATLAS, SAST, DAST, 7-Q Gate, Sigma, D3FEND | `.agents/references/` or `docs/security/`, load on demand |
 | `purple-team-automation-methodology.md` | Methodology & Framework | 5-phase purple team orchestration engine: Recon → Hunt → 7-Question Gate → Dual-Output → Continuous Validation | same as above |
 | `devsecops-pipeline-automation.md` | Pipeline & CI/CD Guide | Reusable GitHub Actions workflow, automated 7-Question Gate SARIF triage script, DevSecOps pipeline controls | `.github/workflows/` and `.agents/` |
 | `devsecops-threat-knowledge.md` | Rule | Metasploit Framework deep-dive + index of all tool categories | `.agents/rules/`, Model Decision activation |
 | `devsecops-pentest-tools-reference.md` | Companion reference | 11 tool categories (recon, web, exploitation/C2, credential attacks, AD, wireless, MITM, cloud/container, mobile, social engineering), each mapped tool → technique → defense | `.agents/references/` or `docs/security/`, load on demand / `@mention` |
 | `devsecops-defense-playbooks.md` | Companion reference | Published frameworks to adopt (NIST 800-61r3, CISA playbooks, CIS Controls v8.1, StopRansomware, AWS/Microsoft cloud IR, K8s hardening, OWASP, AD tier model) + detection engineering trio (ATT&CK/D3FEND, Sigma, Atomic Red Team) | same as above |
 | `detection-rules-starter-reference.md` | Companion reference | Illustrative Sigma-style starter rules for host, AD, web application, cloud metadata, and CI/CD techniques | same as above |
+| `kali-tools-defense-encyclopedia.md` | Kali-distilled reference | 70 SQLMap tampers & DB error patterns, Nuclei v10.4.9 DAST/AI rules, Nikto/SecLists high-signal traps, Nmap HTTP attack NSE scripts, Wafw00f plugins & countermeasures | `.agents/kali-tools-defense-encyclopedia.md` (indexed by MCP `search_security_kb` & `get_detection_rule`) |
+| `agentic-bug-hunter-defense.md` | Agentic threat playbook | Defenses against ReAct bug-hunting orchestrators: Sneaky Bits Unicode stego, WAF baseline calibration (`_waftest`), `waf_encoder`, `multipart_mutator`, JWT `alg:none`/`kid`, NoSQLi, GraphQL DoS, HTTP smuggling, and barrier race bursts | `.agents/agentic-bug-hunter-defense.md` (indexed by MCP `search_security_kb` & `get_detection_rule`) |
 | `playbook-phishing-response.md` | Workflow | Phishing/suspicious email IR steps | `.agents/workflows/`, invoke via `/playbook-phishing-response` |
 | `playbook-ransomware-response.md` | Workflow | Ransomware/mass encryption IR steps | same |
 | `playbook-ad-compromise-response.md` | Workflow | Active Directory / credential theft IR steps | same |
@@ -52,7 +63,7 @@ devsecops-pentest-tools-       →  purple-team-automation-methodology.md →  p
 
 Covered: phishing, ransomware, AD/credential compromise, C2 beacon, cloud
 credential compromise, web app exploitation, container/Kubernetes compromise,
-20+ purple team application/pipeline vulnerability classes.
+36 purple team application, supply-chain, cloud/edge IaC, Kubernetes (L1–L7), and AI/MCP vulnerability classes across 17 executable DevSecOps skills.
 
 Not yet covered (reasonable next additions if useful): insider threat/data
 exfiltration, DDoS, wireless/rogue AP, mobile app compromise.

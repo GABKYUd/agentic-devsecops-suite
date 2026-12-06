@@ -36,7 +36,7 @@ Classify every discovered endpoint into one of three security tiers:
 | Tier | Name | Criteria | Examples |
 |---|---|---|---|
 | **Tier 0** | Public / Unauthenticated | No auth middleware applied. Accessible by anonymous internet traffic. | `/api/auth/login`, `/api/register`, `/health`, `/public/*` |
-| **Tier 1** | Authenticated User | Requires valid session/JWT, but standard user privilege. | `/api/profile`, `/api/documents`, `/api/orders` |
+| **Tier 1** | Authenticated User | Requires valid session/JWT, but standard user privilege. | `/api/profile`, `/api/receipts`, `/api/orders` |
 | **Tier 2** | Privileged / Admin | Requires elevated roles (`admin`, `manager`, internal). | `/api/admin/*`, `/api/users/delete`, `/api/metrics` |
 
 ### Audit Steps:
@@ -59,6 +59,11 @@ Trace every external interaction to identify potential targets for injection or 
   - `fs.readFile`, `fs.writeFile`, `path.join(base, userPath)`.
 - **Outbound HTTP Sinks (SSRF):**
   - `axios.get`, `fetch`, `http.request`, `got`.
+- **Container, Kubernetes (L1–L7), Supply-Chain & AI Surfaces:**
+  - **L1–L3 Build/CI/Supply Chain:** `Dockerfile*`, `.github/workflows/*.y*ml` (`uses:`, `pull_request_target`, `permissions:`), `package-lock.json` / `requirements.txt`, SBOM/Cosign steps.
+  - **L4–L7 Cluster/Manifests:** K8s `Pod`/`Deployment`/`DaemonSet`, `Namespace` PSA labels, `kube-apiserver`/`kubelet`/`EncryptionConfiguration`, `NetworkPolicy`, `Role`/`ClusterRoleBinding`, `Secret` vs `ExternalSecret`, `ValidatingAdmissionPolicy`/`ValidatingPolicy`, `Ingress` (`nginx` vs Gateway `HTTPRoute`).
+  - **Cloud, Serverless & Edge Surfaces:** Cloudflare Workers (`wrangler.jsonc`/`.toml`, D1/KV/Durable Objects, `global_fetch_strictly_public`, AI Gateway), Terraform (`*.tf` IAM, buckets, security groups, IMDSv2).
+  - **AI / LLM & MCP Surfaces:** Model loaders (`pickle`/`torch.load` vs `safetensors`), system-prompt vs data boundaries (OpenAI Instruction Hierarchy), MCP tool descriptions & remote HTTP OAuth 2.1 / RFC 8707 endpoints, and IMDS (`169.254.169.254`) egress paths.
 
 ---
 
@@ -73,4 +78,4 @@ Format the reconnaissance output as a structured table before proceeding to vuln
 - **High-Risk Sinks Identified:** [List file/line numbers of DB/System/HTTP sinks]
 ```
 
-Next step: dispatch specific hunting routines ([vuln-hunting-injection-rce](../vuln-hunting-injection-rce/SKILL.md) or [vuln-hunting-auth-access-control](../vuln-hunting-auth-access-control/SKILL.md)).
+Next step: run design-time threat modeling ([architecture-threat-modeling](../architecture-threat-modeling/SKILL.md)) and dispatch specialized routines ([vuln-hunting-injection-rce](../vuln-hunting-injection-rce/SKILL.md), [vuln-hunting-auth-access-control](../vuln-hunting-auth-access-control/SKILL.md), [vuln-hunting-network-ssrf-logic](../vuln-hunting-network-ssrf-logic/SKILL.md), [container-k8s-hardening](../container-k8s-hardening/SKILL.md), [cloud-iac-iam-hardening](../cloud-iac-iam-hardening/SKILL.md), or [ai-llm-secops-guardrails](../ai-llm-secops-guardrails/SKILL.md)).

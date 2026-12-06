@@ -21,6 +21,7 @@ This skill guides deep inspection of authorization logic, token lifecycle, and o
 | `jwt` | JSON Web Token (JWT) Misconfigurations | CWE-347 | T1556 | `alg: none`, lack of signature verification, weak shared secrets |
 | `mass_assignment` | Mass Assignment / Broken Property Auth (BOPLA) | CWE-915 | T1078 | Binding raw `req.body` to ORM models allowing role escalation |
 | `host_credential_tampering` | Host/DB-Level Credential Tampering | CWE-345 / CWE-284 | T1098 / T1556 | Direct VPS/DB `UPDATE users SET password/role` bypassing API authz |
+| `k8s_rbac_priv_esc` | Kubernetes RBAC Over-Privilege & SA Token Abuse (L6) | CWE-269 | T1078 / T1098 | Wildcard `*` verbs/resources, standing `cluster-admin`/`system:masters`, automounted SA tokens |
 
 ---
 
@@ -67,6 +68,11 @@ This skill guides deep inspection of authorization logic, token lifecycle, and o
   2. Seal user rows with an asymmetric **Ed25519** signature (private key held off-host/KMS; app VPS holds only `CREDENTIAL_SEAL_PUBLIC_KEY`) over `(id, role, password, two_factor_enabled, two_factor_secret, credential_updated_at)` and reject mismatched or `NULL` seals on every password & WebAuthn login (`403 CREDENTIAL_TAMPERING_DETECTED`).
   3. Enforce `0600` permissions on SQLite files, append-only external WORM audit logs, and hardware TEEs (AMD SEV-SNP / Intel TDX / AWS Nitro Enclaves) when defending against a hostile VPS root operator.
 
+### 2.6 Kubernetes RBAC & Workload Identity Boundaries (L6)
+- Inspect `Role`, `ClusterRole`, `RoleBinding`, `ClusterRoleBinding`, and `ServiceAccount` manifests for wildcard (`*`) rules, `cluster-admin`/`system:masters` bindings, and missing `automountServiceAccountToken: false`.
+- Verify CI/CD uses OIDC workload identity (`id-token: write`) instead of static cloud keys.
+- Run `node ../container-k8s-hardening/scripts/audit-l1-l7.mjs <target> --layer L6` and `kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>` (see [container-k8s-hardening](../container-k8s-hardening/SKILL.md)).
+
 ---
 
 ## 3. Benign Staging Validation Probes
@@ -78,4 +84,4 @@ This skill guides deep inspection of authorization logic, token lifecycle, and o
 
 ## 4. Triage & MCP Integration
 - Pass all findings through the **7-Question Gate** using `evaluate_7_question_gate` via the MCP server.
-- Retrieve remediation details using `lookup_vulnerability_class` with `vuln_name: "idor"` or `vuln_name: "mass_assignment"`.
+- Retrieve remediation details using `lookup_vulnerability_class` with `vuln_name: "idor"`, `"mass_assignment"`, `"host_credential_tampering"`, or `"k8s_rbac_priv_esc"`.
