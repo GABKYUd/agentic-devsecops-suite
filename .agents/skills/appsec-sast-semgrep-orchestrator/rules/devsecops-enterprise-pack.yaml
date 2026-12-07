@@ -1,17 +1,39 @@
 rules:
   - id: devsecops-sqli-template-interpolation
     languages: [javascript, typescript]
+    mode: taint
     severity: ERROR
-    message: "Potential SQL Injection: template literal or string concatenation inside database query."
+    message: "Potential SQL Injection: untrusted request input interpolated or concatenated into database query."
     metadata:
       cwe: "CWE-89"
       mitre_attack: "T1190"
-    patterns:
-      - pattern-either:
-          - pattern: $DB.query(`...${$INPUT}...`, ...)
-          - pattern: $DB.query($SQL + $INPUT, ...)
-          - pattern: $DB.all(`...${$INPUT}...`, ...)
-          - pattern: $PRISMA.$queryRawUnsafe(...)
+    pattern-sources:
+      - pattern: req.params
+      - pattern: req.query
+      - pattern: req.body
+      - pattern: req.headers
+      - pattern: req.cookies
+    pattern-sanitizers:
+      - pattern: $X.map(() => '?')
+      - pattern: $X.map(() => "?")
+      - pattern: $X.map(($V) => '?')
+      - pattern: $X.map(($V) => "?")
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($SQL, ...)
+              - pattern: $DB.all($SQL, ...)
+              - pattern: $DB.get($SQL, ...)
+              - pattern: $DB.run($SQL, ...)
+              - pattern: $PRISMA.$queryRawUnsafe($SQL, ...)
+              - pattern: all($SQL, ...)
+              - pattern: get($SQL, ...)
+          - pattern-not: http.get(...)
+          - pattern-not: https.get(...)
+          - pattern-not: axios.get(...)
+          - pattern-not: router.get(...)
+          - pattern-not: app.get(...)
+          - focus-metavariable: $SQL
 
   - id: devsecops-nosqli-raw-body-filter
     languages: [javascript, typescript]
@@ -47,9 +69,17 @@ rules:
       mitre_attack: "T1083"
     patterns:
       - pattern: |
+          const $SAFE = path.resolve(...);
+          ...
           if (!$SAFE.startsWith($BASE)) { ... }
       - pattern-not: |
-          if (!$SAFE.startsWith($BASE + path.sep)) { ... }
+          const $SAFE = path.resolve(...);
+          ...
+          if (!$SAFE.startsWith($DIR + path.sep)) { ... }
+      - pattern-not: |
+          const $SAFE = path.resolve(...);
+          ...
+          if (!$SAFE.startsWith(`${$DIR}${path.sep}`)) { ... }
 
   - id: devsecops-jwt-verify-unpinned-alg
     languages: [javascript, typescript]

@@ -124,11 +124,14 @@ export function verifySemgrepLive() {
     fs.writeFileSync(
       path.join(redDir, 'vuln.js'),
       [
+        'import path from "node:path";',
         'export async function handler(req, res, db) {',
         '  await db.query(`SELECT * FROM users WHERE id = ${req.params.id}`);',
         '  execSync(`ls ${req.query.dir}`);',
         '  await fetch(req.query.targetUrl);',
         '  eval(req.body.expr);',
+        '  const fullPath = path.resolve("/srv/uploads", req.query.file);',
+        '  if (!fullPath.startsWith("/srv/uploads")) return res.status(403).end();',
         '}'
       ].join('\n') + '\n'
     );
@@ -144,9 +147,18 @@ export function verifySemgrepLive() {
     fs.writeFileSync(
       path.join(greenDir, 'safe.js'),
       [
+        'import path from "node:path";',
         'import { execFileSync } from "node:child_process";',
         'export async function handler(req, res, db) {',
         '  await db.query("SELECT id FROM users WHERE id = $1", [req.params.id]);',
+        '  const where = ["1=1", "status = ?"];',
+        '  await db.all(`SELECT id FROM items WHERE ${where.join(\' AND \')} LIMIT ?`, [req.query.s, 10]);',
+        '  const placeholders = [1, 2].map(() => "?").join(",");',
+        '  await db.all(`SELECT id FROM items WHERE id IN (${placeholders})`, [1, 2]);',
+        '  const allowedDir = path.resolve("/srv/uploads");',
+        '  const fullPath = path.resolve(allowedDir, req.query.file);',
+        '  if (!fullPath.startsWith(allowedDir + path.sep)) return res.status(403).end();',
+        '  if (!req.file.type.startsWith("image/")) return res.status(400).end();',
         '  execFileSync("/bin/echo", ["ok"], { shell: false });',
         '  return JSON.parse(req.body.payload);',
         '}'
