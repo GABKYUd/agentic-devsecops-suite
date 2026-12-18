@@ -38,8 +38,8 @@ description: >-
    ```bash
    node ./scripts/audit-ai-secops.mjs <repo-path> --format json
    ```
-3. **Pair with Live Red-Team ASR Gate & Runtime Isolation:**
-   - Run the 20-scenario live adversarial eval harness & MCP Policy Proxy in [ai-llm-redteam-and-mcp-proxy](../ai-llm-redteam-and-mcp-proxy/SKILL.md) (`ASR = 0%`).
+3. **Pair with Deterministic Policy Fixtures & Runtime Isolation:**
+   - Run the 20-scenario deterministic policy harness & reference preflight in [ai-llm-redteam-and-mcp-proxy](../ai-llm-redteam-and-mcp-proxy/SKILL.md) (fixture results only; independently verify live behavior).
    - Cross-check GPU/agent Kubernetes NetworkPolicy & IMDS isolation using [03-ai-llm-agent-sandboxes.md](../container-k8s-hardening/references/03-ai-llm-agent-sandboxes.md).
    - Validate findings through [bug-bounty-validator-gate](../bug-bounty-validator-gate/SKILL.md).
 

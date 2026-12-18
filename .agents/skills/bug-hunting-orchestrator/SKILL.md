@@ -10,7 +10,7 @@ description: >-
 The Master Bug Hunting Orchestrator executes a closed-loop defensive audit across 5 sequential phases:
 1. **Attack Surface Discovery** (Recon & AST Mapping)
 2. **Autonomous Vulnerability Hunting** (Dataflow, Logic, Cloud/Edge IaC, Supply-Chain, Infrastructure & AI Tracing across 36 classes including L1–L7 K8s, Cloudflare/Terraform, SBOM, SAST & MCP)
-3. **The Strict 7-Question Gate** (False-Positive Eradication — `Status: Validated` vs `Hypothesis`, Untrusted Input Guard, A0–A3 Authorization Ladder)
+3. **The Strict 7-Question Gate** (Evidence completeness — `READY_FOR_HUMAN_REVIEW` vs `HYPOTHESIS`, untrusted input guard, independent authorization)
 4. **Dual-Sided Output Synthesis** (Developer PR Patch + Blue Team Detection Rule)
 5. **Continuous Purple Team Validation** (Atomic Verification & CI/CD Telemetry)
 
@@ -35,12 +35,12 @@ Dispatch specialized inspection skills based on the identified components:
 - **AI/LLM & MCP Server Guardrails:** [ai-llm-secops-guardrails](../ai-llm-secops-guardrails/SKILL.md) for OWASP LLM Top 10 (2025), invisible Unicode/BiDi steganography, LLM-to-sink agency, unsafe model loaders, and MCP server tool-boundary audits (`audit-ai-secops.mjs`).
 - **Design-Time Threat Modeling & Security ADRs (L6):** [architecture-threat-modeling](../architecture-threat-modeling/SKILL.md) for STRIDE + MITRE ATLAS + Google SAIF + OpenAI Instruction Hierarchy threat modeling before coding (`generate-threat-model.mjs`).
 - **Cloud, Serverless & Edge IaC (L6):** [cloud-iac-iam-hardening](../cloud-iac-iam-hardening/SKILL.md) for Cloudflare Workers (`wrangler.jsonc`), Terraform IAM/Storage/IMDSv2, time-boxed `exceptions.schema.json`, and the central SHA-pinned reusable CI paved road (`audit-cloud-iac.mjs`).
-- **Live AI/MCP Red-Team ASR Eval & Policy Proxy (L6):** [ai-llm-redteam-and-mcp-proxy](../ai-llm-redteam-and-mcp-proxy/SKILL.md) for 20-scenario adversarial ASR=0% gating and OAuth 2.1 + RFC 8707 + cryptographic tool-pinning runtime enforcement (`run-ai-redteam-eval.mjs`).
+- **Deterministic AI/MCP Policy Fixtures & Reference Preflight:** [ai-llm-redteam-and-mcp-proxy](../ai-llm-redteam-and-mcp-proxy/SKILL.md) for 20 adversarial policy fixtures, four benign controls, and a reference preflight with pinned registry and independently authenticated identity (`run-ai-redteam-eval.mjs`).
 - **Enterprise Maturity Benchmarking:** [devsecops-compliance-maturity-assessor](../devsecops-compliance-maturity-assessor/SKILL.md) for unified portfolio scoring & Fleet KPIs against NIST SSDF, OWASP SAMM, SLSA, CIS & NIST 800-190 (`assess-enterprise-maturity.mjs`).
 
 ### Phase 3: The 7-Question Gate Triage
 Before any finding is reported or escalated, pass it through [bug-bounty-validator-gate](../bug-bounty-validator-gate/SKILL.md) or invoke the MCP tool `evaluate_7_question_gate`.
-All 7 criteria must be satisfied:
+All 7 evidence criteria must be satisfied for human review; the result does not validate evidence or authorize actions:
 1. **Direct Exploitability:** Concrete source-to-sink data path without framework neutralization.
 2. **Access Prerequisites:** Explicit tier requirement identified.
 3. **Demonstrable Business Impact:** Real Confidentiality, Integrity, or Availability loss.
@@ -50,7 +50,7 @@ All 7 criteria must be satisfied:
 7. **Severity Classification:** Aligned with business risk (CVSS/CWE).
 
 ### Phase 4: Dual-Sided Outputs
-For every validated finding, produce two distinct outputs:
+For every independently verified and reviewed finding, produce two distinct outputs:
 1. **Developer Remediation Package:**
    - Architectural root-cause fix (parameterization, authorization check at data layer).
    - Automated regression unit/integration test.
@@ -60,9 +60,9 @@ For every validated finding, produce two distinct outputs:
    - Entry appended to `findings-manifest.json` for CI/CD tracking.
 
 ### Phase 5: Continuous Purple Team Validation
-- Run benign staging verification probes (`get_wsl_validation_probe`) and automated L1–L7 checks (`node ../container-k8s-hardening/scripts/audit-l1-l7.mjs <target>`).
+- Prefer isolated local regression fixtures and approved read-only L1–L7 inspection. The legacy MCP probe tool returns only a signed-receipt-bound lab review plan. It does not execute or authorize testing. Follow [execution boundaries](../../../docs/execution-boundaries.md).
 - Validate infrastructure findings against [finding.schema.json](../container-k8s-hardening/assets/finding.schema.json) and application findings against `findings-manifest.json`.
-- Validate that the staging SIEM/WAF triggers telemetry against the generated Sigma rule.
+- Record local synthetic replay separately from independently authorized staging SIEM/WAF integration validation.
 - Verify pipeline enforcement via [devsecops-pipeline-automation.md](./references/devsecops-pipeline-automation.md).
 
 ---

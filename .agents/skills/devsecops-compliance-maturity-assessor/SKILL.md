@@ -32,13 +32,13 @@ Run the unified read-only portfolio assessor across one or more base repositorie
 node ./scripts/assess-enterprise-maturity.mjs <repo1> <repo2> ... [--json-out report.json]
 ```
 
-This invokes all six A0 & live-eval engines in sequence (penalizing missing CI/test controls so absence of files never inflates maturity):
+This defaults to local inspection and regression evidence. Explicit `--live` enables optional native/lab harnesses only after independent scope and host authorization. Missing CI/test controls cap maturity; local fixtures do not verify production integrations.
 1. [container-k8s-hardening](../container-k8s-hardening/SKILL.md) (`audit-l1-l7.mjs`) — Layers L1–L7 + AI manifests with IPv4 CIDR subnet containment math
 2. [supply-chain-sbom-governance](../supply-chain-sbom-governance/SKILL.md) (`audit-supply-chain.mjs`) — Lockfiles, lifecycle hooks, secrets + git history, Shannon entropy, expired risk exceptions, licenses & CycloneDX 1.5 SBOM
 3. [appsec-sast-semgrep-orchestrator](../appsec-sast-semgrep-orchestrator/SKILL.md) (`run-sast-suite.mjs`) — Calibrated multi-language SAST + intra-file taint + SARIF 2.1.0
 4. [ai-llm-secops-guardrails](../ai-llm-secops-guardrails/SKILL.md) (`audit-ai-secops.mjs`) — OWASP LLM/Agentic `ASI01`–`ASI06`, Anthropic MCP OAuth 2.1/RFC 8707/Tool Poisoning, OpenAI Instruction Hierarchy & model loaders
 5. [cloud-iac-iam-hardening](../cloud-iac-iam-hardening/SKILL.md) (`audit-cloud-iac.mjs`) — Cloudflare Workers (`wrangler.jsonc`) & Terraform IAM/Storage/IMDSv2
-6. [ai-llm-redteam-and-mcp-proxy](../ai-llm-redteam-and-mcp-proxy/SKILL.md) (`run-ai-redteam-eval.mjs`) — Live 20-scenario adversarial ASR=0% eval & live MCP SHA-256 registry pinning
+6. [ai-llm-redteam-and-mcp-proxy](../ai-llm-redteam-and-mcp-proxy/SKILL.md) (`run-ai-redteam-eval.mjs`) — 20 deterministic policy fixtures and local MCP registry fingerprint comparison; not live LLM evaluation
 
 ---
 

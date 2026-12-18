@@ -7,7 +7,7 @@ description: >-
 
 # DevSecOps Knowledge Base MCP Server
 
-The DevSecOps Knowledge Base MCP Server exposes the security knowledge base, 36 vulnerability classes (Web/API/Auth/Cloud-IaC/Container/K8s L1–L7/Supply-Chain/AI/MCP), 7-Question Gate evaluation engine, 7 incident response playbooks, 8 pipeline/SAST/MCP-proxy/hardening automation templates, and 14 non-destructive validation probes as callable Model Context Protocol (MCP) tools.
+The DevSecOps Knowledge Base MCP Server exposes the security knowledge base, 36 vulnerability classes (Web/API/Auth/Cloud-IaC/Container/K8s L1–L7/Supply-Chain/AI/MCP), 7-Question Gate evaluation engine, 7 incident response playbooks, 8 pipeline/SAST/MCP-proxy/hardening automation templates, and a signed local-lab review-plan interface as callable Model Context Protocol (MCP) tools.
 
 ---
 
@@ -17,7 +17,7 @@ The DevSecOps Knowledge Base MCP Server exposes the security knowledge base, 36 
 - **Config File:** `.agents/mcp_config.json` (or `.agents/plugins/devsecops-suite/mcp_config.json`)
 - **Runtime:** Node.js (zero external dependencies)
 - **Transport:** Standard JSON-RPC 2.0 over `stdio`
-- **Security Controls:** Cryptographic `approval_token` gate (60-minute TTL) + Target Perimeter Guard (`localhost` / RFC 1918 / `*.local` / `*.internal` / `DEVSECOPS_ALLOWED_HOSTS`) + Mandatory Developer Skill Approval Gate (`explain_and_request_skill_approval`)
+- **Security Controls:** Read-only knowledge, evidence triage, externally signed single-use plan receipts and literal-loopback scope. See [authorization model](../../../docs/authorization-model.md).
 
 ---
 
@@ -44,7 +44,8 @@ Runs the automated 7-Question triage filter on any candidate vulnerability findi
   - `is_in_scope`: Boolean
   - `deterministic_repro_steps`: Concrete reproduction string
   - `target_endpoint`: Affected route/file
-- **Returns:** Gate verdict (`PASSED_GATE` / `REJECTED_OR_DOWNGRADED`), 7 criteria evaluations, Developer PR patch requirements, Blue Team Sigma rule requirements, and formatted `findings-manifest.json` pipeline contract entry.
+  - `severity`: Proposed severity (`Critical`, `High`, `Medium`, `Low`, or `Informational`)
+- **Returns:** `READY_FOR_HUMAN_REVIEW` or `HYPOTHESIS`; neither verifies evidence, authorizes actions, issues receipts, nor creates a blocking manifest.
 
 ### `get_incident_playbook`
 Retrieves step-by-step 6-phase response checklists for critical incident types.
@@ -66,21 +67,16 @@ Retrieves CI/CD, SAST rulepack, MCP policy proxy, and K8s hardening automation t
 - **Parameters:** `asset` (`"github_actions_workflow"`, `"sarif_triage_script"`, `"manifest_contract"`, `"k8s_hardened_baseline"`, `"supply_chain_gate_ci"`, `"semgrep_enterprise_pack"`, `"reusable_paved_road_ci"`, `"mcp_policy_proxy"`).
 
 ### `get_wsl_validation_probe`
-Generates non-destructive WSL Kali Linux / `kubectl` / Node validation probe commands to verify code, cloud IaC, K8s, and AI/MCP findings and eliminate false positives.
-- **Parameters:**
-  - `approval_token`: Mandatory cryptographic token issued by `evaluate_7_question_gate` upon passing the gate (probing refused without a valid token).
-  - `vuln_class`: Web/API (`"sqli"`, `"nosqli"`, `"idor"`, `"ssrf"`, `"path_traversal"`, `"cors"`, `"command_injection"`, `"jwt"`, `"jwt_tampering"`, `"ssti"`, `"crlf"`, `"csv_injection"`, `"mass_assignment"`, `"ai_prompt_injection"`, `"sneaky_unicode"`, `"smuggling_403_bypass"`, `"graphql_abuse"`, `"race_condition"`), Container/K8s/Supply-Chain L1–L7 + AI (`"container_escape"`, `"k8s_psa_check"`, `"k8s_rbac_priv_esc"`, `"k8s_network_exposure"`, `"k8s_control_plane"`, `"k8s_admission_policy"`, `"supply_chain_cicd"`, `"ai_agent_sandbox"`), or Cloud/Edge/Live-RedTeam (`"cloudflare_worker"`, `"terraform_iac"`, `"ai_redteam_asr"`).
-  - `target_url`: Restricted to loopback (`localhost`, `127.0.0.1`), RFC 1918 private subnets, `*.local`/`*.internal`/`*.example.com`, or `DEVSECOPS_ALLOWED_HOSTS`.
-  - `method`: HTTP method (`GET`, `POST`, etc.)
-  - `param_name`: Parameter name (optional)
-  - `auth_header`: Authorization header (optional)
-- **Returns:** Exact Kali Linux WSL2, Docker, and VM SSH validation commands, expected vulnerable signal, and expected safe/neutralized signal.
+Deprecated name, retained for discovery compatibility. Returns a **review plan only**, not shell commands or execution authorization.
+- **Parameters:** `finding_id`, exact `vuln_class` from the class catalog, canonical literal-loopback HTTP(S) `target_url` (127.0.0.1 or [::1], no credentials, query or fragment), and external `approval_receipt`.
+- **Returns:** `PLAN_APPROVED_NOT_EXECUTED` only after the signed, request-bound single-use receipt is verified and consumed. Missing configuration or mismatched scope denies the request.
+- Follow the [authorization model](../../../docs/authorization-model.md) for operator setup and migration. Never replay receipts or invoke commands based on a plan.
 
 ### `list_available_skills`
 Lists all 17 available purple-team, container/K8s, supply-chain, SAST, cloud IaC, threat-modeling, and AI/MCP skills in `.agents/skills/`.
 
 ### `explain_and_request_skill_approval`
-Generates a structured Skill Transparency Brief and Developer Approval Gate prompt required before executing any audit skill (`skill_name`, `target_scope`, `reasoning`, `planned_actions`).
+Generates a proposed Skill Transparency Brief, not an approval or execution permission (`skill_name`, `target_scope`, `reasoning`, `planned_actions`).
 
 ---
 
@@ -109,7 +105,8 @@ Generates a structured Skill Transparency Brief and Developer Approval Gate prom
     "is_unique": true,
     "is_in_scope": true,
     "deterministic_repro_steps": "GET /api/receipts/456 with User 123 bearer token returns HTTP 200 with receipt data",
-    "target_endpoint": "/api/receipts/:id"
+    "target_endpoint": "/api/receipts/:id",
+    "severity": "High"
   }
 }
 ```

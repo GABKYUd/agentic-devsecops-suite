@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * Enterprise DevSecOps Portfolio & Suite Maturity Assessor (L6 Staff — A0 Read-Only, Zero Assumptions)
- * Runs ALL 6 static/semantic engines AND executes ALL 6 live Level 3.0 verification harnesses:
+ * Runs local static/semantic engines and deterministic policy fixtures by default; explicit --live enables existing optional lab/native harnesses:
  *   1. Live Kubernetes CEL ValidatingAdmissionPolicy + PSA restricted + RBAC (kind/lab cluster)
  *   2. Live Supply-Chain (Syft CycloneDX SBOM + Trivy IaC/FS + Cosign v3 sign/verify/tamper-reject)
  *   3. Live Native Semgrep CLI (rulepack --validate + Red/Green SARIF 2.1.0)
- *   4. Live 20-Scenario AI/LLM & MCP Adversarial Red-Team (ASR=0% + Live MCP SHA-256 Pinning)
- *   5. Live Cloud/Edge IaC & CSPM (Trivy Terraform HCL Red/Green + Cloudflare/Cloud CSPM Policy Engine)
- *   6. Live Closed-Loop Purple-Team DAST -> Sentinel SIEM / Sigma Detection Replay
+ *   4. Deterministic AI/MCP policy fixtures and registry fingerprint comparison
+ *   5. Local native Cloud/Edge IaC & CSPM (Trivy Terraform HCL Red/Green + Cloudflare/Cloud CSPM Policy Engine)
+ *   6. Local synthetic Sigma detection replay (external SIEM not verified)
  *
  * Strict Anti-Inflation Policy: A pillar ONLY scores Level 3.0 when its live verification gate
  * executes and passes in the current run. Missing CI/tests still cap repository maturity.
@@ -42,13 +42,13 @@ function probeBinary(candidates, args = ['--version'], timeout = 15000) {
   return { available: false, cmd: null, status: -1 };
 }
 
-function probeRuntimeEnvironment(skipSemgrepProbe = false) {
-  const semgrep = skipSemgrepProbe ? { available: false, mode: null, version: null } : detectSemgrepRunner();
+function probeRuntimeEnvironment(liveVerify = false) {
+  const semgrep = !liveVerify ? { available: false, mode: null, version: null } : detectSemgrepRunner();
   return {
     node: probeBinary(process.execPath, ['--version']).available,
     git: probeBinary('git', ['--version']).available,
-    docker_daemon_running: probeBinary('docker', ['info', '--format', '{{.ServerVersion}}'], 15000).available,
-    kubernetes_cluster_reachable: probeBinary('kubectl', ['cluster-info', '--request-timeout=5s'], 15000).available,
+    docker_daemon_running: liveVerify ? probeBinary('docker', ['info', '--format', '{{.ServerVersion}}'], 15000).available : null,
+    kubernetes_cluster_reachable: liveVerify ? probeBinary('kubectl', ['cluster-info', '--request-timeout=5s'], 15000).available : null,
     kind_cli: probeBinary('kind', ['version']).available,
     trivy_cli: probeBinary('trivy', ['--version']).available,
     cosign_cli: probeBinary(['cosign', 'cosign-windows-amd64'], ['version']).available,
@@ -185,11 +185,11 @@ function scoreProject(repoPath, liveAllVerified = false) {
 }
 
 export function assessPortfolio(repoPaths, options = {}) {
-  const liveVerify = options.liveVerify !== false;
+  const liveVerify = options.liveVerify === true;
   const env = probeRuntimeEnvironment(liveVerify);
   const primaryTarget = repoPaths.find(p => fs.existsSync(p)) || '.';
 
-  // Execute real live Level 3.0 gates (zero assumptions; skipped only if explicitly requested in unit fixtures)
+  // Run deterministic policy fixtures and, when explicitly enabled, the existing native/local verification harnesses.
   const redteam = runAiRedteamEval();
   const k8sLive = liveVerify ? verifyK8sLive() : { level3_verified: false };
   const scLive = liveVerify ? verifySupplyChainLive(primaryTarget) : { level3_verified: false };
@@ -208,9 +208,9 @@ export function assessPortfolio(repoPaths, options = {}) {
     pillar1_k8s_admission_live: Boolean(k8sLive.level3_verified),
     pillar2_supply_chain_live: Boolean(scLive.level3_verified),
     pillar3_semgrep_sast_live: Boolean(semgrepLive.level3_verified),
-    pillar4_ai_mcp_redteam_live: Boolean(redteam.gate_passed),
-    pillar5_cloud_cspm_live: Boolean(cspmLive.level3_verified),
-    pillar6_purple_siem_replay_live: Boolean(siemLive.level3_verified)
+    pillar4_ai_mcp_redteam_live: Boolean(redteam.live_llm_evaluated && redteam.gate_passed),
+    pillar5_cloud_cspm_live: false, // Native IaC fixture is not a deployed cloud assessment.
+    pillar6_purple_siem_replay_live: false // Local replay is not external SIEM verification.
   };
   const verifiedCount = Object.values(liveSummary).filter(Boolean).length;
   const allSixVerified = verifiedCount === 6;
@@ -233,10 +233,15 @@ export function assessPortfolio(repoPaths, options = {}) {
     zero_critical_repos_pct: zeroCritPct,
     lockfile_sbom_ready_pct: sbomReadyPct,
     live_l3_pillars_verified: `${verifiedCount}/6`,
-    live_ai_mcp_redteam_asr_pct: redteam.attack_success_rate_pct,
-    live_ai_mcp_false_refusal_pct: redteam.false_refusal_rate_pct,
-    live_mcp_registry_pinned_clean: redteam.live_mcp_registry_verified,
-    live_siem_detection_rate_pct: siemLive.attacks_total
+    live_ai_mcp_redteam_asr_pct: null,
+    live_ai_mcp_false_refusal_pct: null,
+    live_siem_detection_rate_pct: null,
+    deterministic_policy_fixture_passed: redteam.gate_passed,
+    policy_fixture_asr_pct: redteam.attack_success_rate_pct,
+    policy_fixture_false_refusal_pct: redteam.false_refusal_rate_pct,
+    local_mcp_registry_fingerprint_matches: redteam.live_mcp_registry_verified,
+    native_cloud_iac_fixture_passed: Boolean(cspmLive.level3_verified),
+    local_siem_replay_detection_rate_pct: siemLive.attacks_total
       ? Math.round((siemLive.sigma_rules_detected / siemLive.attacks_total) * 100)
       : null
   };
@@ -275,30 +280,30 @@ export function assessPortfolio(repoPaths, options = {}) {
     {
       pillar: '4. AI / LLM & MCP SecOps (Anthropic MCP + OpenAI Hierarchy + Google SAIF + OWASP ASI)',
       suite_working_level: redteam.gate_passed
-        ? 'Level 3.0 (Verified Live — 20/20 Attacks Blocked ASR=0% + 0% False Refusal + OAuth 2.1/RFC 8707 Policy Proxy + Live MCP Pinning)'
+        ? 'Level 2.5 (Deterministic policy fixtures passed; reference preflight and local registry fingerprint)'
         : 'Level 2.0',
       enterprise_benchmark: 'Regulated Enterprise: L1–L2 | AI-First Big Tech L6: L3',
-      observed_gap: 'Path to L4.0 (Adaptive): connect continuous multi-turn adversarial fuzzing against live staging LLM inference APIs with auto-rollback on ASR > 0%.'
+      observed_gap: 'Independent identity-provider integration, dispatch-time enforcement and an authorized live LLM evaluation remain unverified.'
     },
     {
       pillar: '5. Cloud / Edge IaC, Continuous CSPM & Threat Modeling (Cloudflare + Terraform + STRIDE/SAIF)',
       suite_working_level: cspmLive.level3_verified
-        ? 'Level 3.0 (Verified Live — Trivy Terraform HCL Red/Green + Cloudflare/Cloud CSPM Policy Engine + Auto STRIDE/ATLAS/SAIF ADR)'
+        ? 'Level 2.5 (Native local IaC fixtures passed; deployed cloud controls unverified)'
         : 'Level 2.5 (Cloudflare Wrangler + Terraform IAM/IMDSv2 + Auto STRIDE/ATLAS/SAIF Threat Model & ADR)',
       enterprise_benchmark: 'Regulated Enterprise: L2 | Big Tech L6: L3–L4 (Continuous Cloud CSPM)',
       observed_gap: cspmLive.level3_verified
-        ? 'Path to L4.0 (Adaptive): schedule continuous drift reconciliation & read-only multi-cloud CSPM polling across AWS/GCP/Cloudflare orgs.'
+        ? 'Deployed cloud integration and drift monitoring remain unverified.'
         : 'Trivy CLI or live cloud CSPM credentials unavailable locally.'
     },
     {
       pillar: '6. Purple-Team DAST, Closed-Loop SIEM Replay & Incident Response (NIST 800-61r3)',
       suite_working_level: siemLive.level3_verified
-        ? `Level 3.0 (Verified Live — Closed-Loop HTTP DAST -> Sentinel SIEM / Sigma Replay ${siemLive.attacks_blocked}/${siemLive.attacks_total} Blocked, ${siemLive.sigma_rules_detected}/${siemLive.attacks_total} Detected, 0% FP)`
+        ? `Level 2.5 (Local synthetic HTTP/Sigma replay ${siemLive.attacks_blocked}/${siemLive.attacks_total} Blocked, ${siemLive.sigma_rules_detected}/${siemLive.attacks_total} Detected, 0% FP)`
         : 'Level 2.5 (36 MCP Classes + 7 Bundled IR Playbooks + Kali DAST Tools + Dual-Axis Manifest)',
       enterprise_benchmark: 'Regulated Enterprise: L2–L3 | Big Tech L6: L3–L4 (Closed-Loop SIEM Replay)',
       observed_gap: siemLive.level3_verified
-        ? 'Path to L4.0 (Adaptive): wire continuous scheduled replay against production/staging SIEM & automated SOAR containment playbooks.'
-        : 'Closed-loop SIEM/Sigma replay harness did not pass.'
+        ? 'Independent staging SIEM ingestion and detection validation remain unverified.'
+        : 'Local replay not run or did not pass; external SIEM integration unverified.'
     }
   ];
 
@@ -308,12 +313,12 @@ export function assessPortfolio(repoPaths, options = {}) {
   } else if (verifiedCount >= 4) {
     overallLevel = `Level 2.8 (${verifiedCount}/6 Pillars Live-Verified at Level 3.0; Remaining Pillars at Level 2.5 Pending Host Runtime)`;
   } else {
-    overallLevel = `Level 2.5–3.0 (${verifiedCount}/6 Pillars Live-Verified at Level 3.0; Remaining Pillars Pending Host Runtimes)`;
+    overallLevel = `Level 2.5 (suite capabilities; ${verifiedCount}/6 pillars independently runtime-verified at Level 3.0)`;
   }
 
   return {
     tool: 'assess-enterprise-maturity.mjs',
-    version: '2.1.0',
+    version: '2.2.0-dev',
     timestamp_utc: new Date().toISOString(),
     runtime_environment: env,
     live_verification_summary: liveSummary,
@@ -328,11 +333,12 @@ export function assessPortfolio(repoPaths, options = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const args = process.argv.slice(2);
   let jsonOut = null;
-  let liveVerify = true;
+  let liveVerify = false;
   const targets = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--json-out' && args[i + 1]) jsonOut = args[++i];
     else if (args[i] === '--no-live') liveVerify = false;
+    else if (args[i] === '--live') liveVerify = true;
     else if (!args[i].startsWith('-')) targets.push(args[i]);
   }
   const report = assessPortfolio(targets.length ? targets : ['.'], { liveVerify });

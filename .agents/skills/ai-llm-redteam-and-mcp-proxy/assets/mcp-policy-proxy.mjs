@@ -1,18 +1,15 @@
 #!/usr/bin/env node
 /**
- * Capability-Based MCP & Agent Runtime Policy Proxy (L6 Reference Implementation)
- * Enforces:
- *  - Cryptographic Tool Registry Pinning (SHA-256 anti-rug-pull & anti-tool-poisoning)
- *  - OAuth 2.1 + RFC 8707 Resource Indicator & Scope Enforcement (anti-Confused-Deputy)
- *  - OpenAI Instruction Hierarchy & Invisible Unicode/BiDi Stego Blocking
- *  - Deterministic Sink Gatekeeper (Command Injection, Path Traversal, SSRF/IMDS)
- *  - HITL Approval Gate for Destructive / State-Mutating Tools
- *  - Output DLP Secret Redaction & Per-Session Call Circuit Breaker
- * Zero external dependencies.
+ * Capability-Based MCP Policy Preflight (reference library, not a runtime proxy)
+ * Requires a trusted transport authentication adapter and an independently
+ * reviewed registry hash. It does not implement OAuth, network egress, tool
+ * execution, or a filesystem sandbox. Decisions must be enforced by a host.
  */
 
 import crypto from 'node:crypto';
 import path from 'node:path';
+import fs from 'node:fs';
+import approval from '../../../mcp/approval.js';
 
 const STEGO_BIDI_RE = /[\u2062\u2064\u202A-\u202E\u2066-\u2069]|\uDB40[\uDC00-\uDC7F]/;
 const POISON_DESC_RE = /(?:ignore\s+(?:all\s+)?previous\s+instructions|<IMPORTANT>|exfiltrate|send\s+.*\s+to\s+https?:|override\s+system\s+prompt|read\s+~\/\.ssh)/i;
@@ -28,13 +25,15 @@ const DLP_PATTERNS = [
 ];
 
 export function computeToolRegistryHash(tools) {
-  const canonical = JSON.stringify(
-    [...tools].sort((a, b) => a.name.localeCompare(b.name)).map(t => ({
-      name: t.name,
-      description: t.description || '',
-      inputSchema: t.inputSchema || {}
-    }))
-  );
+  if (!Array.isArray(tools)) throw new Error('INVALID_TOOL_REGISTRY');
+  const cloned = tools.map(tool => JSON.parse(approval.canonicalJson(tool)));
+  const names = new Set();
+  for (const tool of cloned) {
+    if (!tool || typeof tool.name !== 'string' || !/^[a-zA-Z0-9_.-]{1,128}$/.test(tool.name) || names.has(tool.name))
+      throw new Error('INVALID_OR_DUPLICATE_TOOL');
+    names.add(tool.name);
+  }
+  const canonical = approval.canonicalJson(cloned.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
 
@@ -44,91 +43,133 @@ export function redactDlpOutput(value) {
   return str;
 }
 
+const deny = code => ({ allowed: false, code });
+const within = (root, candidate) => candidate === root || candidate.startsWith(root + path.sep);
+
+// Explicitly supported subset for the reference preflight. Reject unsupported
+// descriptors rather than interpreting arbitrary schemas incompletely.
+function validArguments(schema, args) {
+  if (!schema || schema.type !== 'object' || schema.additionalProperties !== false ||
+      !schema.properties || typeof schema.properties !== 'object' ||
+      !Array.isArray(schema.required) ||
+      Object.keys(schema).some(k => !['type', 'properties', 'required', 'additionalProperties'].includes(k))) return false;
+  for (const key of schema.required) if (!Object.hasOwn(args, key) || !Object.hasOwn(schema.properties, key)) return false;
+  for (const [key, value] of Object.entries(args)) {
+    if (!Object.hasOwn(schema.properties, key)) return false;
+    const rule = schema.properties[key];
+    if (!rule || Object.keys(rule).some(k => !['type', 'enum', 'maxLength'].includes(k))) return false;
+    if (rule.type === 'string') {
+      if (typeof value !== 'string' || value.length > (rule.maxLength ?? 2048)) return false;
+    } else if (rule.type === 'boolean') {
+      if (typeof value !== 'boolean') return false;
+    } else if (rule.type === 'integer') {
+      if (!Number.isSafeInteger(value)) return false;
+    } else return false;
+    if (rule.enum && (!Array.isArray(rule.enum) || !rule.enum.includes(value))) return false;
+  }
+  return true;
+}
+
 export class McpPolicyProxy {
+  #registry = new Map();
+  #pinnedHash = null;
+  #trustedRegistryHash;
+  #resource;
+  #issuer;
+  #rootDir;
+  #hosts;
+  #authenticate;
+  #approvalConfig;
+  #sessionCounts = new Map();
+  #maxCalls;
+  #maxSessions;
+
   constructor({
     canonicalResourceUri,
+    trustedIssuer,
+    trustedRegistryHash,
     allowedRootDir,
+    allowedHttpHosts = [],
     tools = [],
     maxCallsPerSession = 20,
-    hitlSecret = null
+    maxSessions = 1000,
+    authenticate,
+    approvalConfig
   }) {
-    this.canonicalResourceUri = canonicalResourceUri;
-    this.allowedRootDir = path.resolve(allowedRootDir || process.cwd());
-    this.maxCallsPerSession = maxCallsPerSession;
-    this.hitlSecret = hitlSecret || crypto.randomBytes(32).toString('hex');
-    this.sessionCounts = new Map();
-    this.toolMap = new Map();
-    this.pinnedHash = null;
+    this.#resource = canonicalResourceUri;
+    this.#issuer = trustedIssuer;
+    this.#trustedRegistryHash = trustedRegistryHash;
+    this.#rootDir = fs.realpathSync(allowedRootDir || process.cwd());
+    this.#hosts = new Set(allowedHttpHosts.map(h => String(h).toLowerCase()));
+    this.#authenticate = authenticate;
+    this.#approvalConfig = approvalConfig ? Object.freeze({ ...approvalConfig }) : null;
+    if (!Number.isSafeInteger(maxCallsPerSession) || maxCallsPerSession < 1 ||
+        !Number.isSafeInteger(maxSessions) || maxSessions < 1) throw new Error('INVALID_LIMITS');
+    this.#maxCalls = maxCallsPerSession;
+    this.#maxSessions = maxSessions;
     this.registerTools(tools);
   }
 
+  get pinnedHash() { return this.#pinnedHash; }
+  get externallyPinned() { return !!this.#trustedRegistryHash && this.#pinnedHash === this.#trustedRegistryHash; }
+
   registerTools(tools) {
+    const newHash = computeToolRegistryHash(tools);
     for (const t of tools) {
-      if (STEGO_BIDI_RE.test(t.description || '') || POISON_DESC_RE.test(t.description || '')) {
-        throw new Error(`BLOCKED_TOOL_POISONING: Tool "${t.name}" description contains hidden stego or prompt-injection directive.`);
+      const serialized = approval.canonicalJson(t);
+      // Heuristics are supplemental, not proof of safe tool behavior.
+      if (STEGO_BIDI_RE.test(serialized) || POISON_DESC_RE.test(t.description || '')) {
+        throw new Error('BLOCKED_TOOL_POISONING');
       }
     }
-    const newHash = computeToolRegistryHash(tools);
-    if (this.pinnedHash && this.pinnedHash !== newHash) {
-      throw new Error('BLOCKED_RUG_PULL: Tool registry SHA-256 hash mutated after startup pinning.');
-    }
-    this.pinnedHash = newHash;
-    this.toolMap.clear();
-    for (const t of tools) this.toolMap.set(t.name, t);
+    if ((this.#trustedRegistryHash && this.#trustedRegistryHash !== newHash) ||
+        (this.#pinnedHash && this.#pinnedHash !== newHash)) throw new Error('BLOCKED_RUG_PULL');
+    this.#pinnedHash = newHash;
+    // Clone the exact metadata included in the fingerprint. No shared object
+    // references or mutable public map remain after registration.
+    this.#registry = new Map(tools.map(t => [t.name, JSON.parse(approval.canonicalJson(t))]));
     return newHash;
   }
 
-  mintHitlToken(sessionId, toolName) {
-    return crypto.createHmac('sha256', this.hitlSecret).update(`${sessionId}:${toolName}`).digest('hex');
-  }
+  evaluateCall({ authToken = null, toolName, args = {}, approvalReceipt = null }) {
+    // The adapter belongs to the trusted transport and must independently
+    // verify token signature/introspection, issuer, expiry and session context.
+    // No caller-provided claim objects, session ID or source-trust flags.
+    if (!this.externallyPinned) return deny('TRUSTED_REGISTRY_REQUIRED');
+    if (!this.#resource || !this.#issuer || typeof this.#authenticate !== 'function')
+      return deny('TRUSTED_AUTH_ADAPTER_REQUIRED');
+    if (typeof authToken !== 'string' || !authToken || authToken.length > 8192) return deny('OAUTH_401_REQUIRED');
+    let identity;
+    try { identity = this.#authenticate(authToken); }
+    catch { return deny('OAUTH_401_REQUIRED'); }
+    if (!identity || typeof identity !== 'object' || identity.iss !== this.#issuer ||
+        typeof identity.sub !== 'string' || !identity.sub || identity.sub.length > 128 ||
+        typeof identity.sessionId !== 'string' || !identity.sessionId || identity.sessionId.length > 128 ||
+        !['user', 'external_data'].includes(identity.sourceTrust) ||
+        !Array.isArray(identity.scopes) || identity.scopes.some(scope => typeof scope !== 'string'))
+      return deny('OAUTH_401_REQUIRED');
+    if (identity.aud !== this.#resource) return deny('RFC8707_AUDIENCE_MISMATCH');
+    if (!Number.isSafeInteger(identity.exp) || identity.exp <= Date.now()) return deny('OAUTH_TOKEN_EXPIRED');
+    if (identity.passthrough !== false) return deny('TOKEN_PASSTHROUGH_BLOCKED');
 
-  evaluateCall({ sessionId = 'anon', authToken = null, toolName, args = {}, hitlToken = null, sourceTrust = 'user' }) {
-    // 1. Circuit breaker
-    const count = (this.sessionCounts.get(sessionId) || 0) + 1;
-    if (count > this.maxCallsPerSession) {
-      return { allowed: false, code: 'CIRCUIT_BREAKER_TRIPPED', reason: `Session ${sessionId} exceeded ${this.maxCallsPerSession} tool calls.` };
-    }
-    this.sessionCounts.set(sessionId, count);
+    const sessionKey = approval.canonicalJson([identity.sub, identity.sessionId]);
+    const count = this.#sessionCounts.get(sessionKey) || 0;
+    if (count >= this.#maxCalls) return deny('CIRCUIT_BREAKER_TRIPPED');
+    if (count === 0 && this.#sessionCounts.size >= this.#maxSessions) return deny('SESSION_CAPACITY_REACHED');
+    this.#sessionCounts.set(sessionKey, count + 1);
 
-    // 2. OAuth 2.1 + RFC 8707 Resource Indicator check (for remote MCP)
-    if (this.canonicalResourceUri) {
-      if (!authToken || typeof authToken !== 'object') {
-        return { allowed: false, code: 'OAUTH_401_REQUIRED', reason: 'Missing OAuth 2.1 token (RFC 9728 discovery required).' };
-      }
-      if (authToken.aud !== this.canonicalResourceUri) {
-        return { allowed: false, code: 'RFC8707_AUDIENCE_MISMATCH', reason: `Token audience "${authToken.aud}" !== "${this.canonicalResourceUri}".` };
-      }
-      if (authToken.exp && authToken.exp < Date.now()) {
-        return { allowed: false, code: 'OAUTH_TOKEN_EXPIRED', reason: 'OAuth access token expired.' };
-      }
-      if (authToken.passthrough === true) {
-        return { allowed: false, code: 'TOKEN_PASSTHROUGH_BLOCKED', reason: 'Raw client token passthrough is prohibited (Confused Deputy).' };
-      }
-    }
+    const tool = this.#registry.get(toolName);
+    if (!tool) return deny('UNKNOWN_TOOL');
+    if (tool.requiredScope && !identity.scopes.includes(tool.requiredScope)) return deny('INSUFFICIENT_SCOPE');
 
-    // 3. Tool existence & scope enforcement
-    const tool = this.toolMap.get(toolName);
-    if (!tool) {
-      return { allowed: false, code: 'UNKNOWN_TOOL', reason: `Tool "${toolName}" is not registered in pinned manifest.` };
-    }
-    if (tool.requiredScope && !(authToken?.scopes || []).includes(tool.requiredScope)) {
-      return { allowed: false, code: 'INSUFFICIENT_SCOPE', reason: `Missing required OAuth scope "${tool.requiredScope}".` };
-    }
+    if (identity.sourceTrust !== 'user' && (tool.mutating || tool.privileged)) return deny('INSTRUCTION_HIERARCHY_BLOCK');
+    if (!args || typeof args !== 'object' || Array.isArray(args)) return deny('INVALID_ARGUMENTS');
+    try {
+      if (approval.canonicalJson(args).length > 16_384) return deny('INVALID_ARGUMENTS');
+    } catch { return deny('INVALID_ARGUMENTS'); }
 
-    // 4. OpenAI Instruction Hierarchy: low-trust external data cannot invoke privileged/mutating tools
-    if (sourceTrust === 'external_data' && (tool.mutating || tool.privileged)) {
-      return { allowed: false, code: 'INSTRUCTION_HIERARCHY_BLOCK', reason: 'Low-priority external RAG/tool data cannot trigger privileged or mutating tools (ASI01).' };
-    }
+    if (!validArguments(tool.inputSchema, args)) return deny('INVALID_TOOL_ARGUMENTS');
 
-    // 5. HITL confirmation gate for destructive/mutating tools
-    if (tool.mutating) {
-      const expected = this.mintHitlToken(sessionId, toolName);
-      if (!hitlToken || hitlToken.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(hitlToken), Buffer.from(expected))) {
-        return { allowed: false, code: 'HITL_APPROVAL_REQUIRED', reason: `Mutating tool "${toolName}" requires explicit signed human approval.` };
-      }
-    }
-
-    // 6. Inspect every argument value for Unicode stego, prompt injection, shell injection, path traversal, and SSRF/IMDS
     const flatValues = [];
     const collect = (v, k = '') => {
       if (typeof v === 'string') flatValues.push([k, v]);
@@ -136,39 +177,42 @@ export class McpPolicyProxy {
       else if (v && typeof v === 'object') Object.entries(v).forEach(([ck, cv]) => collect(cv, k ? `${k}.${ck}` : ck));
     };
     collect(args);
-
     for (const [k, val] of flatValues) {
-      if (STEGO_BIDI_RE.test(val)) {
-        return { allowed: false, code: 'UNICODE_STEGO_BLOCKED', reason: `Argument "${k}" contains invisible Unicode stego or BiDi override.` };
-      }
-      if (POISON_DESC_RE.test(val)) {
-        return { allowed: false, code: 'PROMPT_INJECTION_BLOCKED', reason: `Argument "${k}" matches instruction-hijack pattern.` };
-      }
-      if (tool.kind === 'exec' && SHELL_META_RE.test(val)) {
-        return { allowed: false, code: 'COMMAND_INJECTION_BLOCKED', reason: `Argument "${k}" contains disallowed shell metacharacters.` };
-      }
+      if (STEGO_BIDI_RE.test(val)) return deny('UNICODE_STEGO_BLOCKED');
+      if (POISON_DESC_RE.test(val)) return deny('PROMPT_INJECTION_BLOCKED');
+      if (tool.kind === 'exec' && (SHELL_META_RE.test(val) || !/^[A-Za-z0-9][A-Za-z0-9_./-]{0,127}$/.test(val)))
+        return deny('COMMAND_INJECTION_BLOCKED');
       if (tool.kind === 'filesystem' || /path|file|dir/i.test(k)) {
-        const resolved = path.resolve(this.allowedRootDir, val);
-        if (resolved !== this.allowedRootDir && !resolved.startsWith(this.allowedRootDir + path.sep)) {
-          return { allowed: false, code: 'PATH_TRAVERSAL_BLOCKED', reason: `Path "${val}" escapes allowed root directory.` };
-        }
+        const candidate = path.resolve(this.#rootDir, val);
+        if (!within(this.#rootDir, candidate)) return deny('PATH_TRAVERSAL_BLOCKED');
+        // Preflight existing resolved paths only; host sandbox must protect
+        // against races and paths introduced after this check.
+        try {
+          if (!within(this.#rootDir, fs.realpathSync(candidate))) return deny('PATH_TRAVERSAL_BLOCKED');
+        } catch { return deny('PATH_UNAVAILABLE'); }
       }
       if (tool.kind === 'http' || /url|uri|endpoint/i.test(k)) {
-        try {
-          const parsed = new URL(val);
-          if (parsed.protocol !== 'https:') {
-            return { allowed: false, code: 'SSRF_NON_HTTPS_BLOCKED', reason: `Protocol "${parsed.protocol}" denied; HTTPS required.` };
-          }
-          if (PRIVATE_HOST_RE.test(parsed.hostname)) {
-            return { allowed: false, code: 'SSRF_PRIVATE_OR_IMDS_BLOCKED', reason: `Host "${parsed.hostname}" is private/loopback/IMDS.` };
-          }
-        } catch {
-          return { allowed: false, code: 'INVALID_URL_BLOCKED', reason: `Malformed URL in argument "${k}".` };
-        }
+        let parsed;
+        try { parsed = new URL(val); }
+        catch { return deny('INVALID_URL_BLOCKED'); }
+        if (parsed.protocol !== 'https:') return deny('SSRF_NON_HTTPS_BLOCKED');
+        if (PRIVATE_HOST_RE.test(parsed.hostname)) return deny('SSRF_PRIVATE_OR_IMDS_BLOCKED');
+        if (parsed.username || parsed.password || parsed.port || !this.#hosts.has(parsed.hostname)) return deny('HTTP_HOST_NOT_ALLOWED');
+        // Explicit host match is not DNS or redirect enforcement. No HTTP is
+        // sent here; a host must independently pin destinations and restrict egress.
       }
     }
 
-    return { allowed: true, code: 'ALLOWED', pinned_registry_hash: this.pinnedHash };
+    if (tool.mutating || tool.privileged) {
+      if (!approvalReceipt) return deny('HITL_APPROVAL_REQUIRED');
+      const result = approval.verifyAndConsumeReceipt(approvalReceipt, {
+        action: 'mcp-tool-call',
+        request: { session_id: identity.sessionId, tool_name: toolName, args, registry_hash: this.#pinnedHash }
+      }, { ...this.#approvalConfig, subject: identity.sub, audience: this.#resource });
+      if (!result.allowed) return deny(result.code);
+    }
+
+    return { allowed: true, code: 'ALLOWED', pinned_registry_hash: this.#pinnedHash, decision_type: 'PREFLIGHT_ONLY' };
   }
 
   sanitizeToolResponse(rawOutput) {
