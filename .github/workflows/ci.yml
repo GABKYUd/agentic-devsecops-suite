@@ -23,8 +23,11 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run Master Suite, Authorization & JWT Identity Regression
+      - name: Run Master Suite, Identity, Sandbox Contract & Audit Regression
         run: npm test
+
+      - name: Run Offline Integration Evidence Gate
+        run: npm run verify:integration
 
       - name: Run 20 Adversarial MCP Policy Fixtures and 4 Benign Controls
         run: npm run redteam

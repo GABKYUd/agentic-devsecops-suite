@@ -17,11 +17,13 @@ Assumptions: an operator controls the trusted launcher and signing key outside t
 | T05 | Command/argument injection | Host integrity | MCP generates no command; preflight restricts supported typed arguments | Uncontrolled terminal or third-party tools |
 | T06 | Unapproved network request or metadata access | Confidentiality, authorization | Literal loopback plan metadata; no MCP network I/O; HTTPS exact allowlist in preflight | DNS, redirects, network namespace and egress are host controls |
 | T07 | Filesystem traversal or symbolic link | Credentials, project data | Read-only knowledge root check and realpath checks | TOCTOU, mounts and concurrent filesystem mutation require OS isolation |
-| T08 | Inadequate logging or secret exposure | Repudiation, data leakage | Minimal consumption record, no signature echo; basic DLP helper | Denials, cross-process retention and tamper evidence pending; DLP is not comprehensive |
+| T08 | Inadequate logging or secret exposure | Repudiation, data leakage | Minimal receipt and optional authenticated preflight decision log, no raw credentials; basic DLP | Remote durable evidence storage, independent checkpoints and host key custody pending; DLP is not comprehensive |
 | T09 | Exhausted process/session resources | Availability | Request and argument size gates, bounded preflight session capacity | Stdio buffers a line before checking size; host resource limits needed |
 | T10 | Supply-chain or CI tampering | Whole suite | SHA-pinned CI actions, regression tests, reviewed changes | Branch protection and signed release/provenance are owner configuration |
 | T12 | Token substitution or attacker-selected trust anchor | Identity and privilege | Explicit access-token type, configured algorithm and key ID, exact resource, no token-controlled key discovery, bounded lifetime | Operator configuration integrity, revocation and real IdP integration remain external |
 | T13 | Confuse authenticated caller with human instruction | Privilege | JWT adapter always returns external-data provenance, so privileged/mutating preflight denies | Trusted human provenance requires separate host enforcement |
+| T14 | Sandbox configuration downgraded or missing | Host integrity, confidentiality | Fixed image ID, no-network/unprivileged/read-only container policy, runtime checks and no fallback | Native controls not verified here; daemon/kernel/image trust; no arbitrary code support |
+| T15 | Audit deletion or storage outage | Repudiation and policy integrity | HMAC chain, protected storage, exclusive lock and independent checkpoint; audited preflight fails closed | Uncheckpointed suffix deletion, key compromise and external outage alerts require host controls |
 | T11 | Misleading assurance | Unsafe deployment decisions | Explicit fixture vs runtime vs external evidence distinctions | No independent attestation or production validation yet |
 
 ## Safe testing

@@ -16,6 +16,9 @@ The suite uses evidence levels, not universal security claims. A passed check on
 npm test
 npm run test:authorization
 npm run test:identity
+npm run test:sandbox
+npm run test:audit
+npm run verify:integration
 npm run redteam
 npm run verify:siem
 npm run self-audit
@@ -24,6 +27,7 @@ npm run assess -- --no-live
 
 - `npm test` includes authorization, cryptographic JWT and policy tests and the existing master skill/fixture suite.
 - `npm run test:identity` verifies real asymmetric signatures with ephemeral test keys and composes the verifier with MCP preflight. This does not establish any deployed identity provider, external token revocation or host enforcement.
+- `npm run verify:integration` reports actual local tests for signed identity, fixed sandbox contract, authenticated audit and projected review signals. It does not run native Docker or any external service. See [integration verification](integration-verification.md).
 - `npm run redteam` measures the **20 deterministic policy fixtures and 4 benign fixtures**, not attack success against a live LLM. The real stdio tools/list is compared to a repository-reviewed hash. A matching hash is integrity evidence relative to that expected value, not independent trust if both server and pin can be changed.
 - `npm run verify:siem` executes a disposable local HTTP application and six labelled detection replays. It does not connect to a deployed Microsoft Sentinel/Sigma backend or measure production false-positive rates.
 - `npm run assess` (or `npm run assess -- --no-live`) avoids live infrastructure verifiers by default, and explicitly does not elevate policy-fixture or local replay results to live agent/SIEM evidence. Only use `--live` after independent authorization for the lab and native integration harnesses.
@@ -41,6 +45,7 @@ npm run assess -- --no-live
 | Registry and identity | Missing trusted pin/adapter, duplicate tool names, policy metadata changes, caller claim objects and unverified tokens are rejected |
 | JWT identity | Signature, key/algorithm/type, exact issuer/resource, client, signed session, expiry and scope failures deny; authenticated tokens cannot set human provenance |
 | Privileged preflight | Trusted context and exact receipt binding required; no model-supplied origin override |
+| Sandbox and audit | Fixed sandbox options, absent runtime denies without fallback; authenticated decision chain detects mutation and checkpointed truncation, denies on storage failure |
 | Test integrity | Positive and negative checks both run; no third-party active probes or production data |
 
 ## Governance and next steps

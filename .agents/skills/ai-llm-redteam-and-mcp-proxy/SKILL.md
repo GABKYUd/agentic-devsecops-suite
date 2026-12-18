@@ -27,4 +27,6 @@ npm run redteam
 
 The [harness](./scripts/run-ai-redteam-eval.mjs) checks 20 deterministic adversarial policy fixtures, four benign controls and the local MCP registry fingerprint. It uses synthetic credentials and ephemeral test signing keys. Failure returns a non-zero exit code. Fixture ASR/false refusal metrics describe only these cases, not live LLM attack success or production safety.
 
+For audited decisions, use the optional [host audit ledger](../../../docs/audit-evidence.md). For isolated data-only analysis, see [sandbox execution](../../../docs/sandbox-execution.md); it is not an MCP dispatcher. The [integration verification guide](../../../docs/integration-verification.md) separates local tests from native and external acceptance.
+
 For deployment, validate the adapter against the actual independently managed identity provider, dispatch-time authorization and isolation, and separately scoped live evaluation. See [verification assurance](../../../docs/verification-assurance.md). The [OAuth and evaluation guide](./references/01-mcp-oauth21-asr-eval-guide.md) is background/design guidance, not proof of implementation.

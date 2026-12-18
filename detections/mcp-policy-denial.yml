@@ -1,0 +1,28 @@
+title: Agentic DevSecOps MCP Authentication or Authorization Denial
+id: 473a7358-7f31-4a86-9a8d-300545d593a2
+status: experimental
+description: Review signal for a denied access-token or authorization decision in verified preflight audit events. A denial does not establish malicious intent.
+author: KYO INC
+logsource:
+  category: application
+  product: agentic_devsecops_suite
+detection:
+  selection:
+    event_type: mcp_preflight
+    decision: denied
+    reason:
+      - OAUTH_401_REQUIRED
+      - RFC8707_AUDIENCE_MISMATCH
+      - OAUTH_TOKEN_EXPIRED
+      - TOKEN_PASSTHROUGH_BLOCKED
+      - INSUFFICIENT_SCOPE
+      - TOOL_SCOPE_REQUIRED
+      - INSTRUCTION_HIERARCHY_BLOCK
+      - HITL_APPROVAL_REQUIRED
+      - APPROVAL_SCOPE_MISMATCH
+      - APPROVAL_REPLAYED
+  condition: selection
+falsepositives:
+  - Expired tokens or misconfigured legitimate clients
+  - Legitimate users requesting capabilities outside their assigned scope
+level: low

@@ -59,3 +59,5 @@ The optional [JWT identity adapter](identity-integration.md) verifies access-tok
 ## Limitations and recovery
 
 A receipt is only as trustworthy as key custody and the trusted launcher. Ledger replay protection depends on the integrity of the local filesystem, clock and ledger retention. Keep records at least through receipt expiry plus an operational buffer; cleanup must be operator-managed. Do not restore old snapshots while valid receipts exist. Revoke/rotate keys using the trusted launcher and reject unconsumed old receipts. A denied, interrupted or lost response is not a reason to bypass approval.
+
+The optional [audited preflight wrapper](audit-evidence.md) records minimal allowed/denied policy decisions and refuses to grant an allow result if the configured audit ledger cannot durably append. It still returns a preflight decision, not execution.

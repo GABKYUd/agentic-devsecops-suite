@@ -175,7 +175,7 @@ Start with [the security architecture contract](docs/security-architecture.md). 
 - `get_wsl_validation_probe` is a compatibility name for a read-only local lab validation plan. It requires a single-use, short-lived, externally signed receipt for an exact finding, class and literal loopback target. It does not return shell commands, accept credentials or perform network requests.
 - `explain_and_request_skill_approval` returns a proposal only. Host policy is responsible for enforcing actual permission.
 
-For optional cryptographic verification of JWT access tokens in the reference preflight, see [trusted identity integration](docs/identity-integration.md). The beginner workflow does not require an identity provider.
+For optional cryptographic verification of JWT access tokens in the reference preflight, see [trusted identity integration](docs/identity-integration.md). The beginner workflow does not require an identity provider. Advanced operators can use the optional [fixed sandbox runner](docs/sandbox-execution.md), [authenticated audit ledger](docs/audit-evidence.md), and [integration verification guide](docs/integration-verification.md). These are not production enforcement for an AI agent by themselves.
 
 See [authorization setup and receipt migration](docs/authorization-model.md), [execution boundaries](docs/execution-boundaries.md), [threat model](docs/threat-model.md) and [verification assurance](docs/verification-assurance.md).
 
@@ -191,6 +191,9 @@ Run deterministic self-checks locally or in CI. Optional native tool and isolate
 npm test                  # Authorization regressions + master skill/fixture/MCP suite
 npm run test:authorization # Focused signed receipt and plan tests
 npm run test:identity      # Offline asymmetric JWT and MCP policy integration tests
+npm run test:sandbox       # Local sandbox contract and fixed worker tests
+npm run test:audit         # Authenticated local decision-chain tests
+npm run verify:integration # Local integration evidence report (no external service)
 npm run redteam           # 20 deterministic policy scenarios, 4 benign fixtures, reviewed registry hash
 npm run verify:k8s        # Live kind/lab Kubernetes CEL ValidatingAdmissionPolicy, PSA restricted & RBAC gate
 npm run verify:supply-chain # Live Syft CycloneDX SBOM + Trivy IaC/FS + Cosign sign/verify & tamper rejection
