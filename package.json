@@ -17,7 +17,8 @@
     "verify:siem": "node .agents/skills/incident-response-playbooks/scripts/verify-purple-siem-live.mjs",
     "self-audit": "node .agents/skills/container-k8s-hardening/scripts/audit-l1-l7.mjs . && node .agents/skills/supply-chain-sbom-governance/scripts/audit-supply-chain.mjs . && node .agents/skills/ai-llm-secops-guardrails/scripts/audit-ai-secops.mjs .",
     "assess": "node .agents/skills/devsecops-compliance-maturity-assessor/scripts/assess-enterprise-maturity.mjs .",
-    "test:authorization": "node --test tests/authorization.test.cjs"
+    "test:authorization": "node --test tests/authorization.test.cjs",
+    "test:identity": "node --test tests/jwt-identity-adapter.test.cjs"
   },
   "keywords": [
     "mcp",

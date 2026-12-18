@@ -160,7 +160,9 @@ export class McpPolicyProxy {
 
     const tool = this.#registry.get(toolName);
     if (!tool) return deny('UNKNOWN_TOOL');
-    if (tool.requiredScope && !identity.scopes.includes(tool.requiredScope)) return deny('INSUFFICIENT_SCOPE');
+    if (typeof tool.requiredScope !== 'string' || !tool.requiredScope || tool.requiredScope.length > 128)
+      return deny('TOOL_SCOPE_REQUIRED');
+    if (!identity.scopes.includes(tool.requiredScope)) return deny('INSUFFICIENT_SCOPE');
 
     if (identity.sourceTrust !== 'user' && (tool.mutating || tool.privileged)) return deny('INSTRUCTION_HIERARCHY_BLOCK');
     if (!args || typeof args !== 'object' || Array.isArray(args)) return deny('INVALID_ARGUMENTS');

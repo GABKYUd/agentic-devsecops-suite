@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run Master Skill Validity, L1-L7, L3 Harnesses & MCP Suite (47+ Checks)
+      - name: Run Master Suite, Authorization & JWT Identity Regression
         run: npm test
 
       - name: Run 20 Adversarial MCP Policy Fixtures and 4 Benign Controls
