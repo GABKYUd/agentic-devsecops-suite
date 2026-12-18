@@ -54,8 +54,10 @@ The plan response is `PLAN_APPROVED_NOT_EXECUTED` and explicitly reports `execut
 
 The optional policy library requires an independently reviewed registry hash and a trusted transport adapter that verifies credentials and returns identity claims plus session/provenance context. The caller cannot supply trusted claim objects or choose its own source-trust status. Privileged/mutating preflight additionally needs an externally signed receipt bound to subject, resource, authenticated session, tool, exact arguments and registry digest.
 
-There is no built-in OAuth issuer, HTTP server, token introspection client, or runtime dispatcher. An integration must implement these independently and supply trusted context. Do not connect the operator signing key to the model.
+The optional [JWT identity adapter](identity-integration.md) verifies access-token signatures and claims offline using operator-pinned public keys. It always returns external-data provenance and cannot enable privileged preflight. There is no built-in OAuth issuer, HTTP server, token introspection client, or runtime dispatcher. An integration must implement these independently and supply trusted context. Do not connect the operator signing key to the model.
 
 ## Limitations and recovery
 
 A receipt is only as trustworthy as key custody and the trusted launcher. Ledger replay protection depends on the integrity of the local filesystem, clock and ledger retention. Keep records at least through receipt expiry plus an operational buffer; cleanup must be operator-managed. Do not restore old snapshots while valid receipts exist. Revoke/rotate keys using the trusted launcher and reject unconsumed old receipts. A denied, interrupted or lost response is not a reason to bypass approval.
+
+The optional [audited preflight wrapper](audit-evidence.md) records minimal allowed/denied policy decisions and refuses to grant an allow result if the configured audit ledger cannot durably append. It still returns a preflight decision, not execution.

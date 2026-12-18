@@ -11,7 +11,7 @@ Never rely on model alignment as an authorization boundary. The [reference prefl
 
 ## Trust requirements
 
-- The host must authenticate opaque credentials independently and verify issuer, audience, expiry, principal, session and scopes. Caller-supplied identity or provenance is not trusted.
+- The host must authenticate credentials independently. For supported JWT access tokens, use the optional [offline JWT verifier](./assets/jwt-identity-adapter.mjs) and [operator configuration guide](../../../docs/identity-integration.md). It verifies signatures and claims, always classifies bearer traffic as external data, and never treats a valid token as human approval. Other credential types require a separate trusted adapter.
 - Pin the reviewed tool registry digest outside model control; changes require independent review.
 - Keep operator private keys and the durable replay ledger outside agent control.
 - Path and URL checks are preflight controls, not filesystem or network isolation; enforce both independently at dispatch. DLP and prompt-pattern detection are heuristic, not complete protection.
@@ -27,4 +27,6 @@ npm run redteam
 
 The [harness](./scripts/run-ai-redteam-eval.mjs) checks 20 deterministic adversarial policy fixtures, four benign controls and the local MCP registry fingerprint. It uses synthetic credentials and ephemeral test signing keys. Failure returns a non-zero exit code. Fixture ASR/false refusal metrics describe only these cases, not live LLM attack success or production safety.
 
-For deployment, add independent identity-provider integration, dispatch-time authorization and isolation, and separately scoped live evaluation. See [verification assurance](../../../docs/verification-assurance.md). The [OAuth and evaluation guide](./references/01-mcp-oauth21-asr-eval-guide.md) is background/design guidance, not proof of implementation.
+For audited decisions, use the optional [host audit ledger](../../../docs/audit-evidence.md). For isolated data-only analysis, see [sandbox execution](../../../docs/sandbox-execution.md); it is not an MCP dispatcher. The [integration verification guide](../../../docs/integration-verification.md) separates local tests from native and external acceptance.
+
+For deployment, validate the adapter against the actual independently managed identity provider, dispatch-time authorization and isolation, and separately scoped live evaluation. See [verification assurance](../../../docs/verification-assurance.md). The [OAuth and evaluation guide](./references/01-mcp-oauth21-asr-eval-guide.md) is background/design guidance, not proof of implementation.

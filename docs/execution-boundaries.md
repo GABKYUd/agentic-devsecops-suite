@@ -23,3 +23,7 @@ Do not infer authorization from a private address, a hostname suffix, an environ
 ## Remaining implementation work
 
 An external execution broker and independently tested OS/network sandbox are deliberately not implemented in this candidate. A future broker must have an exact structured operation contract, an independent execution-specific receipt, controlled tool adapters, resource limits, validated egress, redacted decision/event logs and clear stop conditions. It must be verified in an isolated lab before deployment. The available script/reference examples are educational inputs, not automatic execution authority.
+
+## Optional fixed host sandbox
+
+The [sandbox runner](sandbox-execution.md) is an operator-only, bounded text analysis reference. It does not accept arbitrary tool or command execution and is not invoked by MCP. Its local contract tests do not demonstrate native Docker enforcement. Use the explicit native verification command on a reviewed isolated Linux host. No validation-plan receipt grants permission to use another runner.
