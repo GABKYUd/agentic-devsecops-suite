@@ -158,4 +158,4 @@ function createAuditedPreflight({ proxy, ledger, checkpoint } = {}) {
   });
 }
 
-module.exports = { createAuditLedger, createAuditedPreflight };
+module.exports = { createAuditLedger, createAuditedPreflight, isValidAuditEvent: validEvent };

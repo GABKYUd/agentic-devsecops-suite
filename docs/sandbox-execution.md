@@ -41,7 +41,7 @@ Only proceed when the initial inspect confirms the base is already local; builds
 
 The native command checks isolation and a positive hash fixture; a missing daemon, image, cgroup limit or worker claim fails closed with nonzero status. The launcher will not substitute host execution. It checks runtime state before analysis and the worker rechecks its own isolation before processing text. A timed-out client triggers a best-effort forced cleanup of its unique container name; if cleanup is unconfirmed, stop further work and independently inspect the daemon.
 
-`npm test` checks the sandbox argument contract, fixed worker behavior and fail-closed outcomes without running Docker. Do not label these tests native isolation verification. This implementation was tested without a working Docker runtime; independently run the native command before deployment.
+`npm test` checks the sandbox argument contract, fixed worker behavior and fail-closed outcomes without running Docker. Do not label these tests native isolation verification. The separate GitHub Actions Linux native job provisions an official Node 22.24.0 amd64 [image manifest](https://hub.docker.com/layers/library/node/22.24.0/images/sha256-7d44e1134e45410e9d513b5b0ca605e0d5b2140eee40fcf77e85f3dded87e4ce), builds with no build network, and runs the same native checks. The job is configured, not proof of successful execution; inspect its actual result for the exact commit. The base is a disposable lab input, not evidence of a vulnerability-free or approved production image. Independently review and run the native command before deployment.
 
 ## Further integration
 

@@ -137,7 +137,7 @@ export function createJwtIdentityAdapter({ issuer, audience, keys, allowedClient
       // issuer/client/session. Never use caller-provided provenance or session data.
       const sessionId = crypto.createHash('sha256').update(JSON.stringify([issuer, value('client_id'), value('sid')])).digest('hex');
       return Object.freeze({
-        iss: issuer, aud: audience, sub: value('sub'), sessionId, exp: expires * 1000,
+        iss: issuer, aud: audience, sub: value('sub'), clientId: value('client_id'), tokenId: value('jti'), sessionId, exp: expires * 1000,
         scopes: Object.freeze(scopes), sourceTrust: 'external_data', passthrough: false
       });
     } catch { return null; }

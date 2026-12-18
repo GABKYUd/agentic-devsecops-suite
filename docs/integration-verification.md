@@ -7,6 +7,7 @@ From the repository root:
 ```bash
 npm test
 npm run verify:integration
+npm run verify:lab  # Linux/WSL, Node 22+, OpenSSL; disposable loopback only
 npm run redteam
 npm run verify:siem
 npm run self-audit
@@ -23,6 +24,12 @@ The integration command runs the identity, sandbox-contract, audit-ledger and in
 | SIEM | Checkpoint-verified normalized event projection and synthetic review signals | Import the [experimental rule](../detections/mcp-policy-denial.yml) into an authorized staging SIEM, map fields, verify both labelled denial and benign records, document actual alert evidence |
 | LLM | Deterministic preflight tests only | Run synthetic multi-turn benign and denied requests against an independently authorized test agent and model; record model/version, configuration, approved scope, decision and observed outcomes without secrets or unapproved actions |
 
+## Optional lab and native runtime gates
+
+The [disposable TLS identity and collector lab](live-integration-lab.md) tests actual local issuance, trusted discovery and key pinning, revocation, fail-closed introspection, and authenticated durable collector receipt. The same gate tests a local mock model endpoint. It does not establish external provider or model inference evidence. The GitHub-hosted native Docker job is configured to build from a pinned public base manifest and run the native checks; a successful check on the exact commit is required before calling native isolation lab-verified.
+
+The [model evaluation harness](model-evaluation.md) supports OpenAI Responses or a loopback OpenAI-compatible service only after the user specifies agent/model and explicitly approves live inference. Its model behavior result and independent preflight result are distinct; it performs no tool dispatch. An unavailable or untested real model remains **NOT VERIFIED**.
+
 ## Review protocol
 
 1. Verify the exact commit and reviewed registry fingerprint. Run local CI with the test commands above.
@@ -32,4 +39,4 @@ The integration command runs the identity, sandbox-contract, audit-ledger and in
 5. Independently review runtime and SIEM evidence. Keep unverified controls marked pending and avoid claims of enterprise compliance, full sandbox security, universal absence of vulnerabilities or live-model ASR derived from deterministic inputs.
 6. Require review and successful CI before merging changes to the trusted policy, registry, worker or audit schema.
 
-There is deliberately no automated third-party testing, model API call, SIEM upload or production configuration in this suite by default. No external account, credential, or endpoint was used to implement this phase.
+There is deliberately no automated third-party security testing, model API call, external SIEM upload or production configuration in this suite by default. The native CI job provisions a public digest-pinned base image only. Real deployments and model evaluation require separately approved scope.

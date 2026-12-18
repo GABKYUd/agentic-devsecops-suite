@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout Repository (SHA-Pinned)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22 (SHA-Pinned)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -29,6 +31,9 @@ jobs:
       - name: Run Offline Integration Evidence Gate
         run: npm run verify:integration
 
+      - name: Verify Disposable TLS Identity, Collector and Model Transport Lab
+        run: npm run verify:lab
+
       - name: Run 20 Adversarial MCP Policy Fixtures and 4 Benign Controls
         run: npm run redteam
 
@@ -40,3 +45,36 @@ jobs:
 
       - name: Run Enterprise Maturity Assessor
         run: npm run assess -- --no-live
+
+  native-sandbox:
+    name: Native Docker data-only isolation verification (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # Official Node 22.24.0 Linux amd64 manifest, pinned for this disposable lab.
+      # Review and scan independently before using a base image in production.
+      BASE_IMAGE: docker.io/library/node@sha256:7d44e1134e45410e9d513b5b0ca605e0d5b2140eee40fcf77e85f3dded87e4ce
+    steps:
+      - name: Checkout Repository (SHA-Pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 22 (SHA-Pinned)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Provision the pinned public lab image and build with no network
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "$BASE_IMAGE"
+          docker image inspect "$BASE_IMAGE" >/dev/null
+          node tools/render-sandbox-dockerfile.mjs --base "$BASE_IMAGE" | docker build --network=none --pull=false -f - -t agentic-review-worker:ci sandbox
+      - name: Verify native isolation and hash fixture (fail closed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          image_id="$(docker image inspect --format '{{.Id}}' agentic-review-worker:ci)"
+          npm run verify:sandbox -- --image-id "$image_id"
