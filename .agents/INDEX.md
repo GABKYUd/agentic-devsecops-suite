@@ -3,6 +3,8 @@
 This is the entry point across the full reference set. Read this first to
 route to the right file rather than loading everything at once.
 
+Start with the [security architecture](../docs/security-architecture.md), [authorization model](../docs/authorization-model.md), and [execution boundaries](../docs/execution-boundaries.md). Read [verification assurance](../docs/verification-assurance.md) before interpreting scores.
+
 ## Files in this set
 
 | File | Type | Contains | Antigravity placement |
@@ -13,7 +15,7 @@ route to the right file rather than loading everything at once.
 | `skills/vuln-hunting-auth-access-control/` | Agent Skill | Deep inspection heuristics for IDOR/BOLA, JWT flaws, OAuth 2.0, Mass Assignment (BOPLA), ATO | `.agents/skills/vuln-hunting-auth-access-control/` |
 | `skills/vuln-hunting-network-ssrf-logic/` | Agent Skill | Deep inspection heuristics for SSRF, Path Traversal, CORS, TOCTOU Race Conditions, GraphQL, CI/CD injection | `.agents/skills/vuln-hunting-network-ssrf-logic/` |
 | `skills/threat-intel-skills-distiller/` | Agent Skill | Ingests CVEs and disclosures to auto-generate Semgrep rules, regression tests, and Sigma signatures | `.agents/skills/threat-intel-skills-distiller/` |
-| `skills/bug-bounty-validator-gate/` | Agent Skill | The 7-Question Gate triage filter; produces dual-sided triage reports **and writes a machine-readable `findings-manifest.json` entry** for the SAST→DAST pipeline bridge | `.agents/skills/bug-bounty-validator-gate/` |
+| `skills/bug-bounty-validator-gate/` | Agent Skill | The 7-Question Gate triage filter; prepares dual-sided evidence for independently reviewed `findings-manifest.json` entries for the SAST→DAST pipeline bridge | `.agents/skills/bug-bounty-validator-gate/` |
 | `skills/incident-response-playbooks/` | Agent Skill | Step-by-step 6-phase response checklists for 7 critical incident scenarios | `.agents/skills/incident-response-playbooks/` |
 | `skills/devsecops-mcp-kb/` | Agent Skill | Interactive workflow and instructions for calling the DevSecOps Knowledge Base MCP server | `.agents/skills/devsecops-mcp-kb/` |
 | `skills/container-k8s-hardening/` | Agent Skill | Enterprise L1–L7 + AI container, Kubernetes, CI/CD, supply-chain & governance playbook with control catalog, schema, policies & automated auditor | `.agents/skills/container-k8s-hardening/` |
@@ -23,9 +25,9 @@ route to the right file rather than loading everything at once.
 | `skills/devsecops-compliance-maturity-assessor/` | Agent Skill | Unified A0 portfolio assessor scoring base projects and tooling against NIST SSDF, OWASP SAMM, SLSA, CIS & NIST 800-190 with Fleet KPIs | `.agents/skills/devsecops-compliance-maturity-assessor/` |
 | `skills/architecture-threat-modeling/` | Agent Skill | L6 Staff design-time STRIDE + MITRE ATLAS + Google SAIF + OpenAI Instruction Hierarchy threat model & Security ADR generator | `.agents/skills/architecture-threat-modeling/` |
 | `skills/cloud-iac-iam-hardening/` | Agent Skill | Multi-cloud & edge IaC auditor (Cloudflare Workers `wrangler.jsonc`, Terraform IAM/IMDSv2/Storage) + reusable SHA-pinned CI paved road | `.agents/skills/cloud-iac-iam-hardening/` |
-| `skills/ai-llm-redteam-and-mcp-proxy/` | Agent Skill | 20-scenario live AI/MCP adversarial ASR eval harness + capability-based MCP runtime policy proxy (OAuth 2.1, RFC 8707, tool pinning, HITL, DLP) | `.agents/skills/ai-llm-redteam-and-mcp-proxy/` |
+| `skills/ai-llm-redteam-and-mcp-proxy/` | Agent Skill | 20 deterministic policy fixtures + reference preflight (trusted identity adapter, tool pinning, signed plan approvals) | `.agents/skills/ai-llm-redteam-and-mcp-proxy/` |
 | `container-k8s-hardening-playbook.md` | Companion reference | Indexed Container/K8s/CI/CD/AI hardening reference for MCP `search_security_kb` | `.agents/container-k8s-hardening-playbook.md` |
-| `mcp/server.js` | MCP Server | Zero-dependency JSON-RPC 2.0 stdio MCP server exposing 9 security tools (36 vuln classes, gate, 7 playbooks, Sigma rules, 14 probes, 8 pipeline/SAST/proxy assets) | `.agents/mcp/server.js` & `.agents/mcp_config.json` |
+| `mcp/server.js` | MCP Server | Zero-dependency JSON-RPC 2.0 stdio MCP server exposing 11 security tools (36 vuln classes, gate, 7 playbooks, Sigma rules, local-lab review plans, 8 pipeline/SAST/proxy assets) | `.agents/mcp/server.js` & `.agents/mcp_config.json` |
 | `purple-team-vuln-class-matrix.md` | Companion reference | 36 Web/API/Auth/Cloud-IaC/Container/K8s (L1–L7)/Supply-Chain/AI/MCP vuln classes mapped to CWE, ATT&CK/ATLAS, SAST, DAST, 7-Q Gate, Sigma, D3FEND | `.agents/references/` or `docs/security/`, load on demand |
 | `purple-team-automation-methodology.md` | Methodology & Framework | 5-phase purple team orchestration engine: Recon → Hunt → 7-Question Gate → Dual-Output → Continuous Validation | same as above |
 | `devsecops-pipeline-automation.md` | Pipeline & CI/CD Guide | Reusable GitHub Actions workflow, automated 7-Question Gate SARIF triage script, DevSecOps pipeline controls | `.github/workflows/` and `.agents/` |
@@ -72,9 +74,9 @@ exfiltration, DDoS, wireless/rogue AP, mobile app compromise.
 
 The `findings-manifest.json` file is the **contract between SAST (Stage 3) and DAST (Stage 5)**.
 
-- **Written by:** `bug-bounty-validator-gate` after every 7-Question Gate run.
-- **Consumed by:** Stage 5 (targeted DAST probing at the exact endpoint/payload listed) and Stage 6 (SIEM query against the `sigma_rule_id`).
-- **Probe fields** (`probe_payload`, `setup`, `expected_vulnerable_signal`, `expected_safe_signal`, `teardown`) are sourced directly from the matching `Benign Staging Validation Probe` section in the relevant `vuln-hunting-*` skill — not invented ad hoc per run.
+- **Written by:** The authorized reviewer after independent evidence validation; the gate never writes blocking entries.
+- **Consumed by:** Stage 5 (independently approved and host-enforced lab tests) and Stage 6 (SIEM query against the `sigma_rule_id`).
+- **Probe fields** (`probe_payload`, `setup`, `expected_vulnerable_signal`, `expected_safe_signal`, `teardown`) are untrusted review inputs from the matching `Benign Staging Validation Probe` section in the relevant `vuln-hunting-*` skill — not executable authority.
 
 Each entry carries **two independent result axes** — do not collapse into one pass/fail:
 

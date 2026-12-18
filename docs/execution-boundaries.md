@@ -1,0 +1,25 @@
+# Execution and isolation boundaries
+
+## What is enforced today
+
+- The local MCP knowledge server does not run shell, process, HTTP or Kubernetes commands. It returns data and review plans only.
+- The plan tool accepts a canonical literal loopback URL as metadata. This is a narrow policy, **not network isolation**: a loopback service may itself be sensitive.
+- The previous raw WSL/Docker/SSH command outputs and free-form method/parameter/authorization header inputs are removed.
+- Knowledge reads are confined to existing regular files under the suite's real knowledge root, with size bounds. Skill selection is constrained to known safe directory IDs.
+- The reference preflight validates the reviewed tool registry and a supported flat argument schema; it checks existing resolved file paths, exact configured HTTPS hosts, and independently approved privileged operations. It does not dispatch calls or enforce DNS resolution, redirects, filesystem races, command execution or OS permissions.
+
+## Required deployment controls (external to this implementation)
+
+The adopting coding agent must default to read-only filesystem access and no network. Configure the actual host/sandbox to enforce these properties, independently of model instructions:
+
+- Separate trusted operator/signing environment from the agent; deny access to private keys and the replay ledger.
+- Run explicitly approved lab validation in a dedicated disposable sandbox or VM with synthetic data, least privilege, a read-only base filesystem and a limited writable scratch area.
+- Disable host networking, inherited production credentials, privileged containers, host socket mounts and ambient cloud identity. Use a test-only network namespace; allow only the reviewed lab destination and port. Revalidate resolved addresses and every redirect at the actual network layer.
+- Restrict process launch to fixed reviewed executables and structured argument arrays; never interpolate untrusted text into a shell. Deny arbitrary subprocesses, file writes and state changes unless explicitly authorized.
+- Set runtime limits (CPU, memory, wall time, request rate and storage), and capture redacted audit evidence. A sandbox failure must stop execution rather than fall back to the host.
+
+Do not infer authorization from a private address, a hostname suffix, an environment name, repository membership or successful access. A signature on a plan does not approve an execution. The separately controlled runner must verify the actual permitted operation and resource, and fail closed if any boundary is unavailable.
+
+## Remaining implementation work
+
+An external execution broker and independently tested OS/network sandbox are deliberately not implemented in this candidate. A future broker must have an exact structured operation contract, an independent execution-specific receipt, controlled tool adapters, resource limits, validated egress, redacted decision/event logs and clear stop conditions. It must be verified in an isolated lab before deployment. The available script/reference examples are educational inputs, not automatic execution authority.

@@ -1,4 +1,4 @@
-name: DevSecOps Suite Level 3.0 Self-Validation & Live Gate CI
+name: DevSecOps Suite Security Regression & Local Fixture CI
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   validate-suite:
-    name: Skill Validity, L1-L7 Red/Green, AI ASR=0%, SIEM Replay & MCP Verification
+    name: Skill Validity, L1-L7 Red/Green, MCP Policy Fixtures, Local Sigma Replay & MCP Verification
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -26,13 +26,13 @@ jobs:
       - name: Run Master Skill Validity, L1-L7, L3 Harnesses & MCP Suite (47+ Checks)
         run: npm test
 
-      - name: Run 20-Scenario Live AI/MCP Adversarial Red-Team Eval (ASR=0% Gate)
+      - name: Run 20 Adversarial MCP Policy Fixtures and 4 Benign Controls
         run: npm run redteam
 
-      - name: Run Closed-Loop Purple-Team DAST -> Sentinel SIEM / Sigma Replay Gate
+      - name: Run Local Synthetic HTTP / Sigma Replay
         run: npm run verify:siem
 
-      - name: Run Self-Audit (L1-L7 + Supply-Chain + SAST + AI/MCP + Cloud IaC)
+      - name: Run Local Self-Audit (L1-L7, Supply-Chain, AI/MCP)
         run: npm run self-audit
 
       - name: Run Enterprise Maturity Assessor

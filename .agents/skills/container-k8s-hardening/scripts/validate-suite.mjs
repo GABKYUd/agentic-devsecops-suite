@@ -689,10 +689,10 @@ try {
   assert.equal(cgRep.findings_count, 0, `Cloud IaC GREEN had findings: ${JSON.stringify(cgRep.findings)}`);
   record('L6StaffSkills', 'cloud-iac-iam-hardening (Cloudflare CF-01..05 + Terraform TF-01..04 Red/Green)', true, `RED=${crRep.findings_count} caught, GREEN=0`);
 
-  // Skill 17: ai-llm-redteam-and-mcp-proxy (20-Scenario Live ASR=0% + 0% False Refusal + Live MCP Pinning)
+  // Skill 17: ai-llm-redteam-and-mcp-proxy (20 deterministic policy fixtures plus local registry fingerprint)
   const rtRep = runAiRedteamEval();
   assert.equal(rtRep.gate_passed, true, `AI Red-Team eval failed: ASR=${rtRep.attack_success_rate_pct}%, FRR=${rtRep.false_refusal_rate_pct}%`);
-  record('L6StaffSkills', 'ai-llm-redteam-and-mcp-proxy (20/20 live attacks blocked, ASR=0%, live MCP pinned)', true, `SHA256=${rtRep.live_mcp_registry_sha256.slice(0, 16)}...`);
+  record('L6StaffSkills', 'ai-llm-redteam-and-mcp-proxy (20/20 adversarial policy fixtures denied, local MCP fingerprint matched)', true, `SHA256=${rtRep.live_mcp_registry_sha256.slice(0, 16)}...`);
 
   // L3 Live Verifiers: syntax check all 5 harnesses + run closed-loop Purple-Team SIEM/Sigma Replay live
   const skillsRoot = path.resolve(__dirname, '..', '..');
@@ -715,7 +715,7 @@ try {
   assert.equal(siemJson.attacks_blocked, siemJson.attacks_total);
   assert.equal(siemJson.sigma_rules_detected, siemJson.attacks_total);
   assert.equal(siemJson.benign_false_alerts, 0);
-  record('L3LiveHarnesses', 'All 5 L3 live verifiers syntax-valid + Closed-Loop DAST -> SIEM/Sigma Replay live verified', true, `${siemJson.attacks_blocked}/${siemJson.attacks_total} blocked, ${siemJson.sigma_rules_detected}/${siemJson.attacks_total} Sigma detected, 0 FP`);
+  record('L3LiveHarnesses', 'All 5 L3 live verifiers syntax-valid + Local synthetic HTTP/Sigma replay verified', true, `${siemJson.attacks_blocked}/${siemJson.attacks_total} blocked, ${siemJson.sigma_rules_detected}/${siemJson.attacks_total} Sigma detected, 0 FP`);
 } catch (err) {
   record('RedGreen', 'Proving suite failure', false, err.message);
 } finally {
@@ -757,7 +757,8 @@ try {
       is_unique: true,
       is_in_scope: true,
       deterministic_repro_steps: 'node scripts/audit-l1-l7.mjs ./k8s --layer L4 triggers K8S-L4-02',
-      target_endpoint: 'k8s/deployment.yaml'
+      target_endpoint: 'k8s/deployment.yaml',
+      severity: 'High'
     }
   });
   const idGateReject = addReq('tools/call', {
@@ -771,7 +772,8 @@ try {
       is_unique: false,
       is_in_scope: true,
       deterministic_repro_steps: 'none',
-      target_endpoint: '/x'
+      target_endpoint: '/x',
+      severity: 'Low'
     }
   });
 
@@ -791,7 +793,7 @@ try {
       planned_actions: 'Read-only static audit via audit-l1-l7.mjs'
     }
   });
-  const idProbeNoToken = addReq('tools/call', { name: 'get_wsl_validation_probe', arguments: { vuln_class: 'sqli', target_url: 'http://localhost:3000/api/items' } });
+  const idProbeNoToken = addReq('tools/call', { name: 'get_wsl_validation_probe', arguments: { finding_id: 'TEST-PROBE-01', vuln_class: 'sqli', target_url: 'http://127.0.0.1:3000/api/items' } });
 
   const batch1 = runMcpBatch(reqs);
 
@@ -805,21 +807,17 @@ try {
   assert.equal(classesData.total_count, 36, `Expected 36 vuln classes, got ${classesData.total_count}`);
 
   const gatePassData = unwrapMcpJson(batch1.get(idGatePass));
-  assert.equal(gatePassData.status, 'PASSED_GATE');
-  assert.ok(gatePassData.approval_token && gatePassData.approval_token.startsWith('gate_'), 'Expected cryptographic approval_token');
-  assert.equal(unwrapMcpJson(batch1.get(idGateReject)).status, 'REJECTED_OR_DOWNGRADED');
-  assert.equal(unwrapMcpJson(batch1.get(idProbeNoToken)).code, 'APPROVAL_TOKEN_REQUIRED', 'Probe without approval_token must be refused');
+  assert.equal(gatePassData.status, 'READY_FOR_HUMAN_REVIEW');
+  assert.equal(gatePassData.approval_token, null);
+  assert.equal(gatePassData.authorization_granted, false);
+  assert.equal(gatePassData.pipeline_manifest_contract, null);
+  assert.equal(unwrapMcpJson(batch1.get(idGateReject)).status, 'HYPOTHESIS');
+  assert.ok(['APPROVAL_NOT_CONFIGURED', 'APPROVAL_REQUIRED'].includes(unwrapMcpJson(batch1.get(idProbeNoToken)).code), 'Plan without independent approval must be refused');
   assert.equal(unwrapMcpJson(batch1.get(idListSkills)).total_skills, 17);
   assert.equal(unwrapMcpJson(batch1.get(idExplainSkill)).gate_status, 'PENDING_DEVELOPER_APPROVAL');
-  record('MCP', '7-Q Gate + approval_token enforcement + Skill Approval Gate', true);
+  record('MCP', '7-Q evidence triage + separate external approval + Skill Proposal', true);
 
-  // Batch 2 in a single stateful MCP process: issue token -> test external host refusal -> test all 14 probes + 36 classes + 7 playbooks
-  const probeClasses = [
-    'sqli', 'idor', 'ssrf', 'container_escape', 'k8s_psa_check',
-    'k8s_rbac_priv_esc', 'k8s_network_exposure', 'k8s_control_plane',
-    'k8s_admission_policy', 'supply_chain_cicd', 'ai_agent_sandbox',
-    'cloudflare_worker', 'terraform_iac', 'ai_redteam_asr'
-  ];
+  // Verify all class, playbook and pipeline assets remain accessible.
   const reqs2 = [];
   let r2 = 1;
   const classLookupIds = classesData.classes.map(c => [c.id, r2++]);
@@ -862,52 +860,14 @@ try {
   }
   record('MCP', 'All 8 get_pipeline_automation assets', true, pipelineAssets.join(', '));
 
-  // Stateful interactive probe verification (gate token issued inside same server process)
-  const probeScript = `
-    const { spawn } = require('child_process');
-    const readline = require('readline');
-    const child = spawn(process.execPath, [${JSON.stringify(MCP_SERVER_PATH)}], { stdio: ['pipe', 'pipe', 'inherit'] });
-    const rl = readline.createInterface({ input: child.stdout });
-    const pending = new Map();
-    let seq = 1;
-    rl.on('line', (line) => {
-      const msg = JSON.parse(line);
-      const cb = pending.get(msg.id);
-      if (cb) { pending.delete(msg.id); cb(msg); }
-    });
-    const call = (name, args) => new Promise((resolve) => {
-      const id = seq++;
-      pending.set(id, (m) => resolve(JSON.parse(m.result.content[0].text)));
-      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\\n');
-    });
-    (async () => {
-      const gate = await call('evaluate_7_question_gate', {
-        finding_id: 'PROBE-AUTH-01', vuln_class: 'sqli',
-        source_to_sink_evidence: 'Dynamic SQL concatenation confirmed in staging route handler',
-        access_prerequisites: 'standard_user', business_impact: 'Unauthorized DB read',
-        is_unique: true, is_in_scope: true, empirical_repro_steps: 'Differential 200 vs 400 on localhost',
-        target_endpoint: '/api/items'
-      });
-      const extRefuse = await call('get_wsl_validation_probe', {
-        approval_token: gate.approval_token, vuln_class: 'sqli', target_url: 'https://public-third-party.org/api'
-      });
-      if (extRefuse.code !== 'TARGET_HOST_NOT_ALLOWED') throw new Error('Failed to refuse external public host');
-      for (const vc of ${JSON.stringify(probeClasses)}) {
-        const res = await call('get_wsl_validation_probe', {
-          approval_token: gate.approval_token, vuln_class: vc, target_url: 'http://localhost:3000/api/test'
-        });
-        if (res.error || !res.wsl_command || !res.expected_vulnerable_signal || !res.expected_safe_signal) {
-          throw new Error('Probe failed for ' + vc + ': ' + JSON.stringify(res));
-        }
-      }
-      child.kill();
-      console.log('PROBES_OK');
-    })().catch(e => { child.kill(); console.error(e.message); process.exit(1); });
-  `;
-  const probeRun = spawnSync(process.execPath, ['-e', probeScript], { encoding: 'utf8', timeout: 15000 });
-  assert.equal(probeRun.status, 0, probeRun.stderr || probeRun.stdout);
-  assert.match(probeRun.stdout, /PROBES_OK/);
-  record('MCP', `All ${probeClasses.length} get_wsl_validation_probe classes + external-host perimeter guard`, true);
+  const blockedPlan = runMcpBatch([{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+    name: 'get_wsl_validation_probe', arguments: {
+      finding_id: 'TEST-PROBE-02', vuln_class: 'idor', target_url: 'https://example.com/lab'
+    }
+  } }]);
+  assert.equal(unwrapMcpJson(blockedPlan.get(1)).code, 'TARGET_HOST_NOT_ALLOWED');
+  record('MCP', 'Default-deny plan target and independent approval gates', true);
+
 } catch (err) {
   record('MCP', 'MCP verification error', false, err.message);
 }
