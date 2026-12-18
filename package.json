@@ -22,7 +22,9 @@
     "test:audit": "node --test tests/audit-ledger.test.cjs",
     "test:sandbox": "node --test tests/sandbox.test.cjs",
     "verify:sandbox": "node tools/verify-sandbox.mjs",
-    "verify:integration": "node tools/verify-integration.mjs"
+    "verify:integration": "node tools/verify-integration.mjs",
+    "verify:lab": "node tools/verify-lab.mjs",
+    "evaluate:model": "node tools/evaluate-model.mjs"
   },
   "keywords": [
     "mcp",

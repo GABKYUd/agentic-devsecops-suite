@@ -30,3 +30,5 @@ The [harness](./scripts/run-ai-redteam-eval.mjs) checks 20 deterministic adversa
 For audited decisions, use the optional [host audit ledger](../../../docs/audit-evidence.md). For isolated data-only analysis, see [sandbox execution](../../../docs/sandbox-execution.md); it is not an MCP dispatcher. The [integration verification guide](../../../docs/integration-verification.md) separates local tests from native and external acceptance.
 
 For deployment, validate the adapter against the actual independently managed identity provider, dispatch-time authorization and isolation, and separately scoped live evaluation. See [verification assurance](../../../docs/verification-assurance.md). The [OAuth and evaluation guide](./references/01-mcp-oauth21-asr-eval-guide.md) is background/design guidance, not proof of implementation.
+
+For advanced assurance, see [the disposable online identity and collector lab](../../../docs/live-integration-lab.md). The [optional live model evaluator](../../../docs/model-evaluation.md) requires the operator to specify their agent/model and explicitly authorize inference. Neither grants authority to dispatch a real tool.

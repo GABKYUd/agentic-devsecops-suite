@@ -38,6 +38,8 @@ The [verified projection](../.agents/mcp/audit-evidence.js) maps selected authen
 
 Run `npm run test:audit` and `npm run verify:integration`. They use ephemeral directories, keys, synthetic tokens and local projections. They do not send events to an external service. The integration test covers a valid request, authentication denial, privilege denial, missing scope and post-checkpoint/tampered records.
 
+The optional [authenticated collector client and disposable lab](live-integration-lab.md) additionally verify HTTPS transport, strict batch acknowledgement and durable local receiver readback. They do not independently verify a vendor SIEM alert or external retention.
+
 ## Remaining production work
 
 External checkpoint retention, durable remote ingestion, key revocation/rotation, alerting on audit outages, persistence and retention policy, privacy review, operational availability and independent audit testing remain deployment responsibilities. The HMAC chain is not a digital signature or third-party attestation.
