@@ -6,21 +6,21 @@
  *      (public S3 bucket, IMDSv1 optional tokens, wildcard IAM, 0.0.0.0/0 SSH) and passes GREEN HCL.
  *   2. Cloud/Edge CSPM Posture Evaluator enforces TLS Strict/Full, Min TLS >= 1.2, Always-HTTPS,
  *      DNSSEC, Zero Trust Access policy discipline (RED misconfig blocked, GREEN hardened passes).
- *   3. Optional live read-only Cloudflare API CSPM check when CLOUDFLARE_API_TOKEN is supplied
- *      (strictly GET read-only; zero mutations; zero secret/PII leakage).
+ *   3. Optional evaluation of an operator-provided local Cloudflare snapshot; no live API verification.
  */
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSanitized } from '../../../runtime/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 function runTrivy(args, timeout = 60000) {
-  return spawnSync('trivy', args, {
+  if (process.env.DEVSECOPS_NATIVE_TOOLS_APPROVED !== '1') return { status: null, stdout: '', stderr: 'Native tool execution not authorized' };
+  return spawnSanitized('trivy', args, {
     encoding: 'utf8',
     timeout,
     shell: false,
@@ -184,7 +184,7 @@ export function verifyCloudCspmLive(options = {}) {
   if (options.snapshotPath && fs.existsSync(options.snapshotPath)) {
     const snap = JSON.parse(fs.readFileSync(options.snapshotPath, 'utf8'));
     report.details.external_snapshot_eval = evaluateCloudflarePostureSnapshot(snap);
-    report.live_cloudflare_api_checked = true;
+    report.external_snapshot_evaluated = true; // local snapshot is not a live API check
   }
 
   report.level3_verified = Object.values(report.checks).every(Boolean);
