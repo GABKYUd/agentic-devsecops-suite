@@ -217,7 +217,10 @@ export class McpPolicyProxy {
     return { allowed: true, code: 'ALLOWED', pinned_registry_hash: this.#pinnedHash, decision_type: 'PREFLIGHT_ONLY' };
   }
 
-  sanitizeToolResponse(rawOutput) {
+  sanitizeToolResponse(rawOutput, { disclosureApproved = false } = {}) {
+    // Only a trusted host may classify and approve disclosure to the actual recipient.
+    // Pattern redaction is defense in depth, not a classification or authorization mechanism.
+    if (disclosureApproved !== true) return '[OUTPUT WITHHELD: DISCLOSURE NOT APPROVED]';
     return redactDlpOutput(rawOutput);
   }
 }
