@@ -27,3 +27,13 @@ An external execution broker and independently tested OS/network sandbox are del
 ## Optional fixed host sandbox
 
 The [sandbox runner](sandbox-execution.md) is an operator-only, bounded text analysis reference. It does not accept arbitrary tool or command execution and is not invoked by MCP. Its local contract tests do not demonstrate native Docker enforcement. Use the explicit native verification command on a reviewed isolated Linux host. No validation-plan receipt grants permission to use another runner.
+
+## Confidentiality baseline for adopting hosts
+
+Read-only permission is not disclosure permission. Default to an isolated execution identity with no inherited production credentials, read access limited to the approved workspace, and network egress denied. Do not expose sandbox secrets or operator approval keys to skills. A host must authorize the data category, recipient, destination, purpose and retention before any external transfer. Do not infer authorization from a successful preflight or an available connector.
+
+Local scanners withhold raw matched source from diagnostic evidence by default; file paths, dependency names, inventory and other metadata can still be confidential. Keep reports local and restrict filesystem permissions until a trusted operator classifies them. The reference MCP output sanitizer now withholds output by default. Its explicit disclosure approval option is for trusted host code only, after recipient-specific review; regex redaction is not a substitute for DLP or authorization. Never pass an approval flag supplied by the model or an untrusted tool. The reference policy is not a network enforcement proxy.
+
+The Kubernetes wrappers skip live inspection unless the trusted operator explicitly sets `DEVSECOPS_LIVE_CLUSTER_APPROVED=1` and pins `DEVSECOPS_APPROVED_KUBE_CONTEXT` to the approved context. These variables are requests to an already-isolated host, not an authentication mechanism. Run with a dedicated least-privilege kubeconfig and approved endpoint; do not expose a production kubeconfig to an agent. The reusable CI workflow defaults to no SARIF/SBOM publication; enable `publish-audit-artifacts` only after reviewing destination, repository access, metadata sensitivity and retention. Other external integrations and image publication require separately authorized execution.
+
+Acceptance requires independent OS/network enforcement verification in the actual deployment, with synthetic material only. Never equate static regressions, pattern redaction or a successful plan with production DLP assurance.
