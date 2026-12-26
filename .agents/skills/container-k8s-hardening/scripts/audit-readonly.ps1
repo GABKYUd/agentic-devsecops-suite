@@ -25,7 +25,7 @@ if ((Test-Path $RepoPath) -and (Test-Path $nodeAuditor) -and (Get-Command node -
   if (Test-Path $wfDir) {
     Get-ChildItem $wfDir -Filter "*.y*ml" | ForEach-Object {
       Select-String -Path $_.FullName -Pattern 'uses:\s*[^@]+@(v\d|main|master)' | ForEach-Object {
-        Write-Output "  [HYPOTHESIS K8S-L2-01] Unpinned action: $($_.Filename):$($_.LineNumber) -> $($_.Line.Trim())"
+        Write-Output "  [HYPOTHESIS K8S-L2-01] Unpinned action: $($_.Filename):$($_.LineNumber) (source withheld)"
       }
     }
   }
@@ -36,17 +36,22 @@ if ((Test-Path $RepoPath) -and (Test-Path $nodeAuditor) -and (Get-Command node -
   }
 }
 
+if ($env:DEVSECOPS_LIVE_CLUSTER_APPROVED -ne '1') {
+  Write-Output '[Live Cluster A0 Check] Skipped: separate operator authorization required.'
+  exit 0
+}
+
 if (Get-Command kubectl -ErrorAction SilentlyContinue) {
   $ctx = kubectl config current-context 2>$null
-  if ($ctx) {
+  if ($ctx -and $ctx -ceq $env:DEVSECOPS_APPROVED_KUBE_CONTEXT) {
     $nsFlag = if ($Namespace) { @("-n", $Namespace) } else { @("-A") }
     Write-Output "`n[Live Cluster A0 Check: context=$ctx]"
     Write-Output "  [L4] Namespace Pod Security Admission labels:"
-    kubectl get ns -o custom-columns="NAME:.metadata.name,ENFORCE:.metadata.labels.pod-security\.kubernetes\.io/enforce,WARN:.metadata.labels.pod-security\.kubernetes\.io/warn" 2>$null
+    kubectl --context $ctx get ns -o custom-columns="NAME:.metadata.name,ENFORCE:.metadata.labels.pod-security\.kubernetes\.io/enforce,WARN:.metadata.labels.pod-security\.kubernetes\.io/warn" 2>$null
     Write-Output "  [L6] NetworkPolicies:"
-    kubectl get networkpolicy @nsFlag 2>$null
+    kubectl --context $ctx get networkpolicy @nsFlag 2>$null
     Write-Output "  [L7] ValidatingAdmissionPolicies & IngressClasses:"
-    kubectl get validatingadmissionpolicies,ingressclass 2>$null
+    kubectl --context $ctx get validatingadmissionpolicies,ingressclass 2>$null
   } else {
     Write-Output "`n[Live Cluster A0 Check] Skipped: no active kubectl context configured."
   }
