@@ -32,7 +32,7 @@ Run the unified read-only portfolio assessor across one or more base repositorie
 node ./scripts/assess-enterprise-maturity.mjs <repo1> <repo2> ... [--json-out report.json]
 ```
 
-This defaults to local inspection and regression evidence. Explicit `--live` enables optional native/lab harnesses only after independent scope and host authorization. Missing CI/test controls cap maturity; local fixtures do not verify production integrations.
+This defaults to local inspection and regression evidence. Explicit `--live` requests optional native/lab evidence; native processes require an independently authorized isolated host and its explicit opt-in. The Kubernetes gate is external and remains unverified by this assessor. Missing CI/test controls cap maturity; local fixtures do not verify production integrations.
 1. [container-k8s-hardening](../container-k8s-hardening/SKILL.md) (`audit-l1-l7.mjs`) — Layers L1–L7 + AI manifests with IPv4 CIDR subnet containment math
 2. [supply-chain-sbom-governance](../supply-chain-sbom-governance/SKILL.md) (`audit-supply-chain.mjs`) — Lockfiles, lifecycle hooks, secrets + git history, Shannon entropy, expired risk exceptions, licenses & CycloneDX 1.5 SBOM
 3. [appsec-sast-semgrep-orchestrator](../appsec-sast-semgrep-orchestrator/SKILL.md) (`run-sast-suite.mjs`) — Calibrated multi-language SAST + intra-file taint + SARIF 2.1.0
