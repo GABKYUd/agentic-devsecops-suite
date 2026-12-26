@@ -12,44 +12,20 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSanitized } from '../../../runtime/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const RULEPACK = path.resolve(__dirname, '..', 'rules', 'devsecops-enterprise-pack.yaml');
 
-function toWslPath(winPath) {
-  const abs = path.resolve(winPath).replace(/\\/g, '/');
-  const m = abs.match(/^([A-Za-z]):\/(.*)$/);
-  return m ? `/mnt/${m[1].toLowerCase()}/${m[2]}` : abs;
-}
-
 export function detectSemgrepRunner() {
-  // 1. On Windows, prefer native Linux semgrep inside WSL2 (Semgrep's official engine targets Linux/macOS)
-  if (process.platform === 'win32') {
-    for (const distroArgs of [['-d', 'kali-linux'], []]) {
-      const probe = spawnSync(
-        'wsl',
-        [...distroArgs, '--', 'bash', '-lc', 'export PATH="$HOME/.local/bin:$PATH"; command -v semgrep >/dev/null 2>&1 && SEMGREP_SEND_METRICS=off semgrep --version'],
-        { encoding: 'utf8', timeout: 30000, shell: false }
-      );
-      if (probe.status === 0 && /\d+\.\d+/.test(probe.stdout || '')) {
-        return {
-          available: true,
-          mode: distroArgs.length ? `wsl:${distroArgs[1]}` : 'wsl:default',
-          distroArgs,
-          version: (probe.stdout || '').trim().split(/\r?\n/).pop().trim()
-        };
-      }
-    }
-  }
-
-  // 2. Native semgrep in PATH (Linux/macOS/CI, or Windows fallback)
-  const native = spawnSync('semgrep', ['--version'], {
+  if (process.env.DEVSECOPS_NATIVE_TOOLS_APPROVED !== '1') return { available: false, mode: null, version: null };
+  // No inherited WSL login shell or user PATH; use a reviewed native CLI only.
+  const native = spawnSanitized('semgrep', ['--version'], {
     encoding: 'utf8',
     timeout: 15000,
-    env: { ...process.env, PYTHONUTF8: '1', SEMGREP_SEND_METRICS: 'off' },
+    env: { PYTHONUTF8: '1', SEMGREP_SEND_METRICS: 'off' },
     shell: false
   });
   if (native.status === 0 && /\d+\.\d+/.test(native.stdout || '')) {
@@ -65,23 +41,15 @@ export function detectSemgrepRunner() {
 
 function execSemgrep(runner, semgrepArgs, timeout = 120000) {
   if (runner.mode === 'native') {
-    return spawnSync('semgrep', semgrepArgs, {
+    return spawnSanitized('semgrep', semgrepArgs, {
       encoding: 'utf8',
       timeout,
-      env: { ...process.env, PYTHONUTF8: '1', SEMGREP_SEND_METRICS: 'off' },
+      env: { PYTHONUTF8: '1', SEMGREP_SEND_METRICS: 'off' },
       shell: false,
       maxBuffer: 20 * 1024 * 1024
     });
   }
-  const translated = semgrepArgs.map(a => (/^[A-Za-z]:[\\/]/.test(a) ? toWslPath(a) : a));
-  const quoted = translated.map(a => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
-  const cmd = `export PATH="$HOME/.local/bin:$PATH"; SEMGREP_SEND_METRICS=off semgrep ${quoted}`;
-  return spawnSync('wsl', [...(runner.distroArgs || []), '--', 'bash', '-lc', cmd], {
-    encoding: 'utf8',
-    timeout,
-    shell: false,
-    maxBuffer: 20 * 1024 * 1024
-  });
+  throw new Error('UNREVIEWED_SEMGREP_RUNNER');
 }
 
 export function verifySemgrepLive() {
