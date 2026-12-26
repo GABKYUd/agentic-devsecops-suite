@@ -36,6 +36,8 @@ jobs:
     steps:
       - name: Checkout Repository (SHA-Pinned)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js (SHA-Pinned)
         uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
@@ -81,41 +83,29 @@ jobs:
           retention-days: 7
 
   build-sign-and-attest:
-    name: Build, Cosign Sign & SLSA v1.0 Provenance Attestation
+    name: Build candidate image locally (no publication)
     if: ${{ inputs.build-image }}
     needs: [supply-chain-and-sast]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      packages: write
-      id-token: write
-      attestations: write
     steps:
       - name: Checkout Repository (SHA-Pinned)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
-      - name: Build and Push Container Image by Digest (SHA-Pinned)
+      - name: Build candidate container image locally (SHA-Pinned)
         id: build
         uses: docker/build-push-action@4f58ea79222b3b9dc2c8bbdd6debcef730109a75 # v6.9.0
         with:
           context: .
           file: ${{ inputs.dockerfile-path }}
-          push: true
+          push: false
+          load: true
+          provenance: false
           tags: ${{ inputs.image-name }}:${{ github.sha }}
 
-      - name: Install Cosign (SHA-Pinned)
-        uses: sigstore/cosign-installer@d7d6bc7722e3daa8354c50bcb52f4837da5e9b6a # v3.7.0
-
-      - name: Keyless Cosign Sign by Immutable Digest
-        env:
-          IMAGE_NAME: ${{ inputs.image-name }}
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "${IMAGE_NAME}@${IMAGE_DIGEST}"
-
-      - name: Attest SLSA v1.0 Build Provenance (SHA-Pinned)
-        uses: actions/attest-build-provenance@1c608d11d69870c2092266b3f9a6f3abbf17002c # v2.1.0
-        with:
-          subject-name: ${{ inputs.image-name }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
+      # Release promotion/signature and attestation must run in a separately
+      # reviewed, protected workflow. This build job has no publication authority.
