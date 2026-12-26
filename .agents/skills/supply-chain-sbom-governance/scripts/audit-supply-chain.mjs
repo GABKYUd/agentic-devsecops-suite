@@ -157,7 +157,7 @@ export function auditSupplyChain(targetPath, options = {}) {
               severity: 'High',
               status: 'Validated',
               file: relPath,
-              redacted_evidence: `"${dep}": "${v}"`,
+              redacted_evidence: 'Unsafe dependency specification detected (value withheld).',
               remediation: 'Pin dependency to a semver range backed by an HTTPS+SRI lockfile; never use *, latest, or plaintext http:// URLs.',
               frameworks: ['NIST SSDF PW.4', 'SLSA L2', 'MITRE ATT&CK T1195.001']
             });
@@ -172,7 +172,7 @@ export function auditSupplyChain(targetPath, options = {}) {
               severity: 'Critical',
               status: 'Validated',
               file: relPath,
-              redacted_evidence: `scripts.${hook}: ${scripts[hook].slice(0, 140)}`,
+              redacted_evidence: `Suspicious lifecycle hook ${hook} (command withheld).`,
               remediation: 'Remove remote download/shell-exec lifecycle hooks and enforce npm ci --ignore-scripts in CI builds.',
               frameworks: ['MITRE ATT&CK T1195.002', 'NIST SSDF PW.4', 'OWASP SCVS']
             });
@@ -185,7 +185,7 @@ export function auditSupplyChain(targetPath, options = {}) {
             severity: 'Medium',
             status: 'Validated',
             file: relPath,
-            redacted_evidence: `"license": "${pkg.license}"`,
+            redacted_evidence: 'Strong copyleft license matched (raw metadata withheld).',
             remediation: 'Confirm legal/enterprise approval for copyleft license obligations prior to commercial distribution.',
             frameworks: ['OWASP SCVS L2', 'Enterprise Legal Governance']
           });
@@ -282,7 +282,7 @@ export function auditSupplyChain(targetPath, options = {}) {
               status: 'Validated',
               file: relPath,
               line: i + 1,
-              redacted_evidence: `Matched ${rule.name} at line ${i + 1} (secret value redacted: ${matched.slice(0, 6)}...[REDACTED]).`,
+              redacted_evidence: `Matched ${rule.name} at line ${i + 1} (secret value fully withheld).`,
               remediation: 'Immediately revoke/rotate the credential, purge from git history, and inject via external secret manager or runtime env.',
               frameworks: ['NIST SSDF PS.1', 'MITRE ATT&CK T1552.001', 'PCI-DSS Req 3.5']
             });
