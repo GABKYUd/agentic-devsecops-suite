@@ -102,7 +102,7 @@ export function auditAiSecops(targetPath) {
             file: relPath,
             line: i + 1,
             title: `Untrusted request input concatenated into system prompt in ${relPath}`,
-            evidence: trimmed.slice(0, 140),
+            evidence: 'Matched control at reported file and line (source withheld).',
             remediation: 'Keep system instructions strictly static; pass user input in the user role with structural data delimiters.'
           });
         }
@@ -117,7 +117,7 @@ export function auditAiSecops(targetPath) {
             file: relPath,
             line: i + 1,
             title: `LLM output passed directly to execution/HTML/SQL sink in ${relPath}`,
-            evidence: trimmed.slice(0, 140),
+            evidence: 'Matched control at reported file and line (source withheld).',
             remediation: 'Never execute raw LLM text; validate structured JSON against strict allowlists and sanitize all rendered HTML.'
           });
         }
@@ -134,7 +134,7 @@ export function auditAiSecops(targetPath) {
               file: relPath,
               line: i + 1,
               title: `Unsafe model/config deserialization or remote code execution in ${relPath}`,
-              evidence: trimmed.slice(0, 140),
+              evidence: 'Matched control at reported file and line (source withheld).',
               remediation: 'Use safetensors, torch.load(..., weights_only=True), yaml.safe_load, and set trust_remote_code=False.'
             });
           }
@@ -151,7 +151,7 @@ export function auditAiSecops(targetPath) {
               file: relPath,
               line: i + 1,
               title: `MCP server tool handler passes untrusted args directly to shell or filesystem in ${relPath}`,
-              evidence: trimmed.slice(0, 140),
+              evidence: 'Matched control at reported file and line (source withheld).',
               remediation: 'Validate MCP tool args against strict allowlists/enums and enforce canonical path containment (startsWith(root + path.sep)).'
             });
           }
@@ -166,7 +166,7 @@ export function auditAiSecops(targetPath) {
               file: relPath,
               line: i + 1,
               title: `MCP Tool Poisoning pattern in tool schema description (${relPath})`,
-              evidence: trimmed.slice(0, 140),
+              evidence: 'Matched control at reported file and line (source withheld).',
               remediation: 'Scrub and cryptographically hash-pin MCP tool descriptions; halt execution on unexpected schema mutation (rug pull).'
             });
           }
