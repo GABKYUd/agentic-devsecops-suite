@@ -8,6 +8,10 @@ on:
       node-version:
         type: string
         default: "22"
+      publish-audit-artifacts:
+        description: 'Operator-approved disclosure to GitHub repository security and artifact storage'
+        type: boolean
+        default: false
       build-image:
         type: boolean
         default: false
@@ -62,18 +66,19 @@ jobs:
           exit-code: "1"
 
       - name: Upload SARIF to GitHub Code Scanning (SHA-Pinned)
-        if: always()
+        if: ${{ always() && inputs.publish-audit-artifacts }}
         uses: github/codeql-action/upload-sarif@2d92b76c45b91eb80fc44c74ce3fce0ee94e8f9d # verify latest digest
         with:
           sarif_file: trivy-results.sarif
 
       - name: Upload CycloneDX SBOM Artifact (SHA-Pinned)
+        if: ${{ inputs.publish-audit-artifacts }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cyclonedx-sbom
           path: sbom.cdx.json
           if-no-files-found: ignore
-          retention-days: 90
+          retention-days: 7
 
   build-sign-and-attest:
     name: Build, Cosign Sign & SLSA v1.0 Provenance Attestation
