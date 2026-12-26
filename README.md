@@ -134,7 +134,7 @@ agentic-devsecops-suite/
 ## 🚀 Quickstart: Integrating Into Your Project
 
 ### 1. Drop Into Your Repository
-For read-only knowledge and skills, copy the `.agents/` folder into the root of your existing codebase. Prefer keeping the full reviewed checkout (including `docs/`, `tools/` and `tests/`) for operator approval setup and verification. The private approval signing key must never be copied into an agent workspace.
+For read-only knowledge and skills, independently verify a signed skill release before copying the `.agents/` folder into the root of your existing codebase. See [skill release integrity](docs/skill-release-integrity.md). Prefer keeping the full reviewed checkout (including `docs/`, `tools/` and `tests/`) for operator approval setup and verification. The private approval signing key must never be copied into an agent workspace.
 ```bash
 cp -r .agents /path/to/your/project/
 ```
@@ -197,7 +197,7 @@ npm run verify:integration # Offline integration evidence report (no external se
 npm run verify:lab        # Real disposable local TLS/HTTP lab; Linux/WSL + OpenSSL
 # Optional: see docs/model-evaluation.md to select and authorize a live model
 npm run redteam           # 20 deterministic policy scenarios, 4 benign fixtures, reviewed registry hash
-npm run verify:k8s        # Live kind/lab Kubernetes CEL ValidatingAdmissionPolicy, PSA restricted & RBAC gate
+npm run verify:k8s        # Reports external Kubernetes assurance gate; no cluster writes or implicit contact
 npm run verify:supply-chain # Live Syft CycloneDX SBOM + Trivy IaC/FS + Cosign sign/verify & tamper rejection
 npm run verify:semgrep    # Live native/WSL2 Semgrep rulepack --validate + Red/Green SARIF 2.1.0 gate
 npm run verify:cspm       # Live Trivy Terraform HCL Red/Green + Cloud/Edge CSPM policy evaluation

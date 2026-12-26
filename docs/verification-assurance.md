@@ -30,8 +30,8 @@ npm run assess -- --no-live
 - `npm run verify:integration` reports actual local tests for signed identity, fixed sandbox contract, authenticated audit and projected review signals. It does not run native Docker or any external service. See [integration verification](integration-verification.md).
 - `npm run redteam` measures the **20 deterministic policy fixtures and 4 benign fixtures**, not attack success against a live LLM. The real stdio tools/list is compared to a repository-reviewed hash. A matching hash is integrity evidence relative to that expected value, not independent trust if both server and pin can be changed.
 - `npm run verify:siem` executes a disposable local HTTP application and six labelled detection replays. It does not connect to a deployed Microsoft Sentinel/Sigma backend or measure production false-positive rates.
-- `npm run assess` (or `npm run assess -- --no-live`) avoids live infrastructure verifiers by default, and explicitly does not elevate policy-fixture or local replay results to live agent/SIEM evidence. Only use `--live` after independent authorization for the lab and native integration harnesses.
-- The optional native tool and Kubernetes commands require a controlled lab, suitable runtimes and separately reviewed prerequisites. Running tests in an arbitrary administrator environment is not supported.
+- `npm run assess` (or `npm run assess -- --no-live`) avoids live infrastructure verifiers by default, and explicitly does not elevate policy-fixture or local replay results to live agent/SIEM evidence. Only use `--live` after independent authorization for the lab and native integration harnesses; native tools require operator opt-in. Kubernetes verification now remains an external assurance gate, with no automatic cluster contact or mutations.
+- The optional native tools require a controlled lab, suitable runtimes and separately reviewed prerequisites. Kubernetes assurance requires a separate operator-owned disposable environment. Running tests in an arbitrary administrator environment is not supported.
 
 ## Acceptance tests for the new controls
 

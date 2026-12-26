@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawnSanitized } from '../../../runtime/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -46,7 +46,8 @@ function shannonEntropy(str) {
 
 function walkFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
-  const st = fs.statSync(dir);
+  const st = fs.lstatSync(dir);
+  if (st.isSymbolicLink()) return out;
   if (st.isFile()) { out.push(dir); return out; }
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(e.name)) continue;
@@ -100,6 +101,8 @@ export function auditSupplyChain(targetPath, options = {}) {
   let lockfilesScanned = 0;
   let packageJsonsScanned = 0;
   let existingSbomFiles = 0;
+  let secretFilesScanned = 0;
+  let secretFilesSkipped = 0;
 
   for (const file of files) {
     const base = path.basename(file);
@@ -116,9 +119,9 @@ export function auditSupplyChain(targetPath, options = {}) {
       let isTrackedInGit = false;
       let isIgnoredByGit = false;
       if (isGitRepo) {
-        const tracked = spawnSync('git', ['-C', absTarget, 'ls-files', '--error-unmatch', relPath], { encoding: 'utf8', timeout: 3000 });
+        const tracked = spawnSanitized('git', ['-C', absTarget, 'ls-files', '--error-unmatch', relPath], { encoding: 'utf8', timeout: 3000 });
         isTrackedInGit = tracked.status === 0;
-        const ignored = spawnSync('git', ['-C', absTarget, 'check-ignore', '-q', relPath], { encoding: 'utf8', timeout: 3000 });
+        const ignored = spawnSanitized('git', ['-C', absTarget, 'check-ignore', '-q', relPath], { encoding: 'utf8', timeout: 3000 });
         isIgnoredByGit = ignored.status === 0;
       } else {
         // Non-git folder: check local .gitignore if present
@@ -157,7 +160,7 @@ export function auditSupplyChain(targetPath, options = {}) {
               severity: 'High',
               status: 'Validated',
               file: relPath,
-              redacted_evidence: `"${dep}": "${v}"`,
+              redacted_evidence: 'Unsafe dependency specification detected (value withheld).',
               remediation: 'Pin dependency to a semver range backed by an HTTPS+SRI lockfile; never use *, latest, or plaintext http:// URLs.',
               frameworks: ['NIST SSDF PW.4', 'SLSA L2', 'MITRE ATT&CK T1195.001']
             });
@@ -172,7 +175,7 @@ export function auditSupplyChain(targetPath, options = {}) {
               severity: 'Critical',
               status: 'Validated',
               file: relPath,
-              redacted_evidence: `scripts.${hook}: ${scripts[hook].slice(0, 140)}`,
+              redacted_evidence: `Suspicious lifecycle hook ${hook} (command withheld).`,
               remediation: 'Remove remote download/shell-exec lifecycle hooks and enforce npm ci --ignore-scripts in CI builds.',
               frameworks: ['MITRE ATT&CK T1195.002', 'NIST SSDF PW.4', 'OWASP SCVS']
             });
@@ -185,7 +188,7 @@ export function auditSupplyChain(targetPath, options = {}) {
             severity: 'Medium',
             status: 'Validated',
             file: relPath,
-            redacted_evidence: `"license": "${pkg.license}"`,
+            redacted_evidence: 'Strong copyleft license matched (raw metadata withheld).',
             remediation: 'Confirm legal/enterprise approval for copyleft license obligations prior to commercial distribution.',
             frameworks: ['OWASP SCVS L2', 'Enterprise Legal Governance']
           });
@@ -256,25 +259,26 @@ export function auditSupplyChain(targetPath, options = {}) {
       }
     }
 
-    // SC-03: Working-tree secret scan on text files (< 512 KB)
-    if (!BINARY_EXTS.has(ext) && base !== 'package-lock.json') {
+    // SC-03: Bounded working-tree text scan, including tests and examples.
+    if (!BINARY_EXTS.has(ext)) {
       let stat;
       try { stat = fs.statSync(file); } catch { continue; }
-      if (stat.size > 512 * 1024) continue;
-      if (EXAMPLE_FILE_RE.test(base) || /(?:^|\/)(?:test|tests|__tests__|fixtures)\//i.test(relPath) || /\.test\./i.test(base)) continue;
+      if (stat.size > 2 * 1024 * 1024) { secretFilesSkipped++; continue; }
+      secretFilesScanned++;
 
       const text = fs.readFileSync(file, 'utf8');
       const lines = text.split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        if (!line || line.length > 2000) continue;
+        if (!line) continue;
         for (const rule of SECRET_RULES) {
           rule.re.lastIndex = 0;
           const m = rule.re.exec(line);
           if (m) {
             const matched = m[1] || m[0];
             const secretCore = m[2] || matched;
-            if (PLACEHOLDER_RE.test(matched) || PLACEHOLDER_RE.test(line)) continue;
+            // Only a matched placeholder credential is excluded; nearby text and filenames do not suppress detection.
+            if (rule.name === 'Database URL with Inline Password' && PLACEHOLDER_RE.test(secretCore)) continue;
             if (rule.name === 'Database URL with Inline Password' && shannonEntropy(secretCore) < 2.5) continue;
             add('SC-03', {
               title: `${rule.name} detected in ${relPath}`,
@@ -282,7 +286,7 @@ export function auditSupplyChain(targetPath, options = {}) {
               status: 'Validated',
               file: relPath,
               line: i + 1,
-              redacted_evidence: `Matched ${rule.name} at line ${i + 1} (secret value redacted: ${matched.slice(0, 6)}...[REDACTED]).`,
+              redacted_evidence: `Matched ${rule.name} at line ${i + 1} (secret value fully withheld).`,
               remediation: 'Immediately revoke/rotate the credential, purge from git history, and inject via external secret manager or runtime env.',
               frameworks: ['NIST SSDF PS.1', 'MITRE ATT&CK T1552.001', 'PCI-DSS Req 3.5']
             });
@@ -317,27 +321,29 @@ export function auditSupplyChain(targetPath, options = {}) {
     }
   }
 
-  // SC-03 (Git History): Scan recent 15 git commits for leaked high-confidence keys if inside a Git repo
+  // SC-03: bounded local history review across available refs; not exhaustive.
   let gitHistoryScanned = false;
+  let gitHistoryStatus = 'NOT_A_REPOSITORY';
   if (fs.existsSync(path.join(absTarget, '.git'))) {
-    const logRes = spawnSync('git', ['-C', absTarget, 'log', '-n', '15', '-p', '--no-color', '--', ':!package-lock.json', ':!*test*'], {
+    gitHistoryStatus = 'INCOMPLETE_OR_UNAVAILABLE';
+    const logRes = spawnSanitized('git', ['-C', absTarget, 'log', '--all', '-n', '100', '-p', '--no-color', '--no-ext-diff', '--no-textconv'], {
       encoding: 'utf8',
       timeout: 5000,
-      maxBuffer: 4 * 1024 * 1024
+      maxBuffer: 8 * 1024 * 1024
     });
     if (logRes.status === 0 && logRes.stdout) {
       gitHistoryScanned = true;
+      gitHistoryStatus = 'BOUNDED_HISTORY_REVIEW';
       let currentCommit = 'HEAD';
       let currentFile = 'git-history';
       for (const line of logRes.stdout.split(/\r?\n/)) {
         if (line.startsWith('commit ')) { currentCommit = line.slice(7, 15); continue; }
         if (line.startsWith('+++ b/')) { currentFile = line.slice(6); continue; }
         if (!line.startsWith('+') || line.startsWith('+++')) continue;
-        if (EXAMPLE_FILE_RE.test(path.basename(currentFile)) || /(?:^|\/)(?:test|tests|fixtures)\//i.test(currentFile)) continue;
-        for (const rule of SECRET_RULES.slice(0, 5)) {
+        for (const rule of SECRET_RULES) {
           rule.re.lastIndex = 0;
           const m = rule.re.exec(line);
-          if (m && !PLACEHOLDER_RE.test(line)) {
+          if (m && !(rule.name === 'Database URL with Inline Password' && PLACEHOLDER_RE.test(m[2] || m[1] || m[0]))) {
             add('SC-03', {
               title: `${rule.name} found in recent Git history (${currentCommit})`,
               severity: 'Critical',
@@ -403,6 +409,7 @@ export function auditSupplyChain(targetPath, options = {}) {
     package_jsons: packageJsonsScanned,
     lockfiles_scanned: lockfilesScanned,
     git_history_scanned: gitHistoryScanned,
+    secret_scan_coverage: { text_files_scanned: secretFilesScanned, oversized_text_files_skipped: secretFilesSkipped, history_status: gitHistoryStatus, history_commit_limit: 100, exhaustive: false },
     existing_sboms: existingSbomFiles,
     sbom_components_inventoried: sbom.components.length,
     findings_count: findings.length,
@@ -437,6 +444,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
     for (const f of report.findings) {
       console.log(`  [${f.control} ${f.severity}] ${f.title} -> ${f.redacted_evidence}`);
     }
-    if (report.findings.length === 0) console.log('  OK: Zero supply-chain findings detected.');
+    if (report.findings.length === 0) console.log('  No findings in bounded scan; not proof of absence.');
   }
 }

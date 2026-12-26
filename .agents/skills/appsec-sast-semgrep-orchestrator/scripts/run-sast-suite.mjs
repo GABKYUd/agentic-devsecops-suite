@@ -181,7 +181,7 @@ export function runSastSuite(targetPath, options = {}) {
             file: relPath,
             line: lineNum,
             title: rule.title,
-            snippet: m[0].replace(/\s+/g, ' ').slice(0, 140),
+            snippet: '[SOURCE WITHHELD]',
             remediation: rule.remediation
           });
         }
@@ -209,7 +209,7 @@ export function runSastSuite(targetPath, options = {}) {
             file: relPath,
             line: i + 1,
             title: rule.title,
-            snippet: trimmed.slice(0, 140),
+            snippet: '[SOURCE WITHHELD]',
             remediation: rule.remediation
           });
         }
@@ -237,7 +237,7 @@ export function runSastSuite(targetPath, options = {}) {
             file: relPath,
             line: i + 1,
             title: `Intra-file tainted request variable passed into ${sink}() sink`,
-            snippet: trimmed.slice(0, 140),
+            snippet: '[SOURCE WITHHELD]',
             remediation: 'Validate/allowlist tainted request values before passing to shell, HTTP, or filesystem sinks.'
           });
         }

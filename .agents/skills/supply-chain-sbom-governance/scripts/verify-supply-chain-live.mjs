@@ -13,18 +13,19 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSanitized } from '../../../runtime/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 function runCmd(cmd, args, options = {}) {
-  return spawnSync(cmd, args, {
+  if (process.env.DEVSECOPS_NATIVE_TOOLS_APPROVED !== '1') return { status: null, stdout: '', stderr: 'Native tool execution not authorized' };
+  return spawnSanitized(cmd, args, {
     encoding: 'utf8',
     timeout: options.timeout ?? 120000,
-    env: { ...process.env, ...(options.env || {}) },
-    cwd: options.cwd || process.cwd(),
+    env: options.env || {},
+    ...(options.cwd ? { cwd: options.cwd } : {}),
     shell: false,
     maxBuffer: 20 * 1024 * 1024
   });

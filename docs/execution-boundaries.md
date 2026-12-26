@@ -27,3 +27,13 @@ An external execution broker and independently tested OS/network sandbox are del
 ## Optional fixed host sandbox
 
 The [sandbox runner](sandbox-execution.md) is an operator-only, bounded text analysis reference. It does not accept arbitrary tool or command execution and is not invoked by MCP. Its local contract tests do not demonstrate native Docker enforcement. Use the explicit native verification command on a reviewed isolated Linux host. No validation-plan receipt grants permission to use another runner.
+
+## Confidentiality baseline for adopting hosts
+
+Read-only permission is not disclosure permission. Default to an isolated execution identity with no inherited production credentials, read access limited to the approved workspace, and network egress denied. Do not expose sandbox secrets or operator approval keys to skills. A host must authorize the data category, recipient, destination, purpose and retention before any external transfer. Do not infer authorization from a successful preflight or an available connector.
+
+Local scanners withhold raw matched source from diagnostic evidence by default; file paths, dependency names, inventory and other metadata can still be confidential. Keep reports local and restrict filesystem permissions until a trusted operator classifies them. The reference MCP output sanitizer now withholds output by default. Its explicit disclosure approval option is for trusted host code only, after recipient-specific review; regex redaction is not a substitute for DLP or authorization. Never pass an approval flag supplied by the model or an untrusted tool. The reference policy is not a network enforcement proxy.
+
+The Kubernetes wrappers and automated live verifier no longer access Kubernetes; active assurance belongs to a human-controlled disposable environment, with independent review and verified cleanup. Optional native tool harnesses require an explicit operator opt-in (`DEVSECOPS_NATIVE_TOOLS_APPROVED=1`) in an already isolated, credential-free host and use a minimized subprocess environment. That flag is not authorization by itself. The reusable CI workflow defaults to no SARIF/SBOM publication; enable `publish-audit-artifacts` only after reviewing destination, repository access, metadata sensitivity and retention. Candidate images are built locally; signing, attestation and publication require a separately reviewed, protected promotion workflow.
+
+Acceptance requires independent OS/network enforcement verification in the actual deployment, with synthetic material only. Never equate static regressions, pattern redaction or a successful plan with production DLP assurance.

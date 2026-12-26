@@ -35,7 +35,7 @@ description: >-
 node ./scripts/audit-cloud-iac.mjs <repo-path> --format text
 ```
 
-To onboard any repository onto the central L6 SHA-pinned CI paved road (with `npm ci --ignore-scripts`, CycloneDX 1.5 SBOM, SARIF 2.1.0 upload, Trivy, Cosign keyless signing, and SLSA v1.0 provenance), reuse [reusable-devsecops-paved-road.yml](./assets/reusable-devsecops-paved-road.yml).
+For local candidate CI checks (with `npm ci --ignore-scripts`, CycloneDX SBOM and Trivy; artifact publication requires explicit opt-in and release signing/promotion is external), reuse [reusable-devsecops-paved-road.yml](./assets/reusable-devsecops-paved-road.yml).
 
 ---
 
@@ -44,6 +44,6 @@ To onboard any repository onto the central L6 SHA-pinned CI paved road (with `np
 | Resource | Purpose |
 |---|---|
 | [audit-cloud-iac.mjs](./scripts/audit-cloud-iac.mjs) | Zero-dependency A0 auditor for Cloudflare `wrangler.jsonc`/`.toml` & Terraform `*.tf` |
-| [reusable-devsecops-paved-road.yml](./assets/reusable-devsecops-paved-road.yml) | Central L6 SHA-pinned `workflow_call` CI template (SBOM + SARIF + Trivy + Cosign + SLSA L3) |
+| [reusable-devsecops-paved-road.yml](./assets/reusable-devsecops-paved-road.yml) | SHA-pinned local candidate `workflow_call` CI template (SBOM + SARIF + Trivy; no image publication) |
 | [exceptions.schema.json](./assets/exceptions.schema.json) | Time-boxed risk-exceptions-as-code JSON Schema (`owner` + `expiry_utc`) |
 | [01-cloudflare-terraform-zero-trust.md](./references/01-cloudflare-terraform-zero-trust.md) | Cloudflare Workers/Zero Trust/MCP Portals/AI Gateway & Terraform IAM hardening guide |
