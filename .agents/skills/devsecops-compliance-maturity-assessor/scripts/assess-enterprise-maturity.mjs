@@ -15,7 +15,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSanitized } from '../../../runtime/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 
 import { auditDirectory } from '../../container-k8s-hardening/scripts/audit-l1-l7.mjs';
@@ -34,9 +34,10 @@ const __dirname = path.dirname(__filename);
 const SIEM_REPLAY_SCRIPT = path.resolve(__dirname, '..', '..', 'incident-response-playbooks', 'scripts', 'verify-purple-siem-live.mjs');
 
 function probeBinary(candidates, args = ['--version'], timeout = 15000) {
+  if (process.env.DEVSECOPS_NATIVE_TOOLS_APPROVED !== '1') return { available: false, cmd: null, status: -1 };
   const list = Array.isArray(candidates) ? candidates : [candidates];
   for (const cmd of list) {
-    const res = spawnSync(cmd, args, { encoding: 'utf8', timeout, shell: false });
+    const res = spawnSanitized(cmd, args, { encoding: 'utf8', timeout, shell: false });
     if (res.status === 0) return { available: true, cmd, status: res.status };
   }
   return { available: false, cmd: null, status: -1 };
@@ -45,10 +46,10 @@ function probeBinary(candidates, args = ['--version'], timeout = 15000) {
 function probeRuntimeEnvironment(liveVerify = false) {
   const semgrep = !liveVerify ? { available: false, mode: null, version: null } : detectSemgrepRunner();
   return {
-    node: probeBinary(process.execPath, ['--version']).available,
+    node: true,
     git: probeBinary('git', ['--version']).available,
-    docker_daemon_running: liveVerify ? probeBinary('docker', ['info', '--format', '{{.ServerVersion}}'], 15000).available : null,
-    kubernetes_cluster_reachable: liveVerify ? probeBinary('kubectl', ['cluster-info', '--request-timeout=5s'], 15000).available : null,
+    docker_daemon_running: null, // external operator-owned assurance only
+    kubernetes_cluster_reachable: null, // no implicit cluster discovery
     kind_cli: probeBinary('kind', ['version']).available,
     trivy_cli: probeBinary('trivy', ['--version']).available,
     cosign_cli: probeBinary(['cosign', 'cosign-windows-amd64'], ['version']).available,
@@ -62,7 +63,7 @@ function runSiemReplaySync() {
   if (!fs.existsSync(SIEM_REPLAY_SCRIPT)) {
     return { level3_verified: false, error: 'verify-purple-siem-live.mjs missing' };
   }
-  const res = spawnSync(process.execPath, [SIEM_REPLAY_SCRIPT, '--json'], {
+  const res = spawnSanitized(process.execPath, [SIEM_REPLAY_SCRIPT, '--json'], {
     encoding: 'utf8',
     timeout: 30000,
     shell: false
