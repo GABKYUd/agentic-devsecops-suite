@@ -36,25 +36,5 @@ if ((Test-Path $RepoPath) -and (Test-Path $nodeAuditor) -and (Get-Command node -
   }
 }
 
-if ($env:DEVSECOPS_LIVE_CLUSTER_APPROVED -ne '1') {
-  Write-Output '[Live Cluster A0 Check] Skipped: separate operator authorization required.'
-  exit 0
-}
-
-if (Get-Command kubectl -ErrorAction SilentlyContinue) {
-  $ctx = kubectl config current-context 2>$null
-  if ($ctx -and $ctx -ceq $env:DEVSECOPS_APPROVED_KUBE_CONTEXT) {
-    $nsFlag = if ($Namespace) { @("-n", $Namespace) } else { @("-A") }
-    Write-Output "`n[Live Cluster A0 Check: context=$ctx]"
-    Write-Output "  [L4] Namespace Pod Security Admission labels:"
-    kubectl --context $ctx get ns -o custom-columns="NAME:.metadata.name,ENFORCE:.metadata.labels.pod-security\.kubernetes\.io/enforce,WARN:.metadata.labels.pod-security\.kubernetes\.io/warn" 2>$null
-    Write-Output "  [L6] NetworkPolicies:"
-    kubectl --context $ctx get networkpolicy @nsFlag 2>$null
-    Write-Output "  [L7] ValidatingAdmissionPolicies & IngressClasses:"
-    kubectl --context $ctx get validatingadmissionpolicies,ingressclass 2>$null
-  } else {
-    Write-Output "`n[Live Cluster A0 Check] Skipped: no active kubectl context configured."
-  }
-} else {
-  Write-Output "`n[Live Cluster A0 Check] Skipped: kubectl not found on PATH."
-}
+# Live cluster access belongs to a separately authorized host process.
+Write-Output '[Live Cluster A0 Check] Skipped: external operator-controlled assurance required.'
