@@ -114,7 +114,7 @@ function makeFinding({
   const defaultSla = severity === 'Critical' ? 7 : severity === 'High' ? 30 : severity === 'Medium' ? 90 : 180;
   const evidence = {
     command,
-    redacted_output: redactSecrets(evidenceText).slice(0, 600),
+    redacted_output: 'Control matched; inspect the reported location locally (source withheld).',
     timestamp_utc: new Date().toISOString()
   };
   if (file) evidence.file = file;
