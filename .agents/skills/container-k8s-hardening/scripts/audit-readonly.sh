@@ -19,18 +19,23 @@ if [[ -e "${REPO_PATH}" && -f "${NODE_AUDITOR}" ]] && command -v node >/dev/null
   node "${NODE_ARGS[@]}"
 elif [[ -d "${REPO_PATH}/.github/workflows" ]]; then
   echo "[Fallback] Unpinned GitHub Actions check:"
-  grep -rnE 'uses:\s*[^@]+@(v[0-9]|main|master)' "${REPO_PATH}/.github/workflows/" || echo "  OK: none found"
+  grep -rlE 'uses:\s*[^@]+@(v[0-9]|main|master)' "${REPO_PATH}/.github/workflows/" || echo "  OK: none found"
+fi
+
+if [[ "${DEVSECOPS_LIVE_CLUSTER_APPROVED:-}" != "1" ]]; then
+  echo '[Live Cluster A0 Check] Skipped: separate operator authorization required.'
+  exit 0
 fi
 
 if command -v kubectl >/dev/null 2>&1; then
   CTX="$(kubectl config current-context 2>/dev/null || true)"
-  if [[ -n "${CTX}" ]]; then
+  if [[ -n "${CTX}" && "${CTX}" == "${DEVSECOPS_APPROVED_KUBE_CONTEXT:-}" ]]; then
     NS_ARGS=(-A)
     if [[ -n "${NAMESPACE}" ]]; then NS_ARGS=(-n "${NAMESPACE}"); fi
     echo "[Live Cluster A0 Check: context=${CTX}]"
-    kubectl get ns -o custom-columns='NAME:.metadata.name,ENFORCE:.metadata.labels.pod-security\.kubernetes\.io/enforce,WARN:.metadata.labels.pod-security\.kubernetes\.io/warn' || true
-    kubectl get networkpolicy "${NS_ARGS[@]}" || true
-    kubectl get validatingadmissionpolicies,ingressclass || true
+    kubectl --context="$CTX" get ns -o custom-columns='NAME:.metadata.name,ENFORCE:.metadata.labels.pod-security\.kubernetes\.io/enforce,WARN:.metadata.labels.pod-security\.kubernetes\.io/warn' || true
+    kubectl --context="$CTX" get networkpolicy "${NS_ARGS[@]}" || true
+    kubectl --context="$CTX" get validatingadmissionpolicies,ingressclass || true
   else
     echo "[Live Cluster A0 Check] Skipped: no active kubectl context configured."
   fi
