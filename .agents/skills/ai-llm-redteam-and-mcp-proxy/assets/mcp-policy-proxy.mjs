@@ -153,10 +153,16 @@ export class McpPolicyProxy {
     if (identity.passthrough !== false) return deny('TOKEN_PASSTHROUGH_BLOCKED');
 
     const sessionKey = approval.canonicalJson([identity.sub, identity.sessionId]);
-    const count = this.#sessionCounts.get(sessionKey) || 0;
+    const now = Date.now();
+    // Reclaim expired authenticated session records without evicting live counters.
+    for (const [key, record] of this.#sessionCounts) {
+      if (record.expiresAt <= now) this.#sessionCounts.delete(key);
+    }
+    const prior = this.#sessionCounts.get(sessionKey);
+    const count = prior?.count ?? 0;
     if (count >= this.#maxCalls) return deny('CIRCUIT_BREAKER_TRIPPED');
-    if (count === 0 && this.#sessionCounts.size >= this.#maxSessions) return deny('SESSION_CAPACITY_REACHED');
-    this.#sessionCounts.set(sessionKey, count + 1);
+    if (!prior && this.#sessionCounts.size >= this.#maxSessions) return deny('SESSION_CAPACITY_REACHED');
+    this.#sessionCounts.set(sessionKey, { count: count + 1, expiresAt: Math.max(prior?.expiresAt ?? 0, identity.exp) });
 
     const tool = this.#registry.get(toolName);
     if (!tool) return deny('UNKNOWN_TOOL');
